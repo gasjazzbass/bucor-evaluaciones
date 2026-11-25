@@ -335,8 +335,45 @@ table.tbl tr:hover td{background:var(--gris-cl)}
   .kpi .n{font-size:1.5rem}
 }
 
+/* ---------- Gota · asistente (botón flotante, burbuja y panel) ---------- */
+#gota{position:fixed; right:16px; bottom:16px; z-index:900; display:flex; flex-direction:column;
+  align-items:flex-end; gap:8px; pointer-events:none}
+#gota > *{pointer-events:auto}
+body.con-gota .wrap{padding-bottom:96px}   /* que el botón no tape lo último de la pantalla */
+.gota-btn{position:relative; width:66px; height:66px; border-radius:50%; border:none; background:#fff;
+  box-shadow:0 6px 18px rgba(14,30,53,.25); cursor:pointer; display:flex; align-items:center;
+  justify-content:center; padding:0; animation:gota-flota 3.4s ease-in-out infinite}
+.gota-btn:active{transform:scale(.93)}
+@keyframes gota-flota{0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)}}
+.gota-badge{position:absolute; top:-3px; right:-3px; min-width:21px; height:21px; border-radius:999px;
+  background:var(--rojo); color:#fff; font-size:.72rem; font-weight:700; display:flex; align-items:center;
+  justify-content:center; padding:0 5px; border:2px solid #fff}
+.gota-burbuja{max-width:270px; background:#fff; color:var(--tinta); border:1px solid var(--borde);
+  border-radius:16px 16px 4px 16px; padding:12px 30px 12px 14px; box-shadow:0 8px 24px rgba(14,30,53,.18);
+  font-size:.9rem; line-height:1.4; cursor:pointer; position:relative; animation:pop .35s ease}
+.gota-x{position:absolute; top:3px; right:6px; border:none; background:none; font-size:1.2rem;
+  line-height:1; color:var(--gris); cursor:pointer; padding:2px}
+.gt-l{fill:none; stroke:#0E1E35; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
+.gota-head{display:flex; align-items:center; gap:12px; margin-bottom:12px}
+.gota-card{border:1px solid var(--borde); border-left:4px solid var(--bucor); border-radius:12px;
+  padding:10px 12px; margin-bottom:10px; background:#fff}
+.gota-card.p1{border-left-color:var(--rojo); background:#fff7f7}
+.gota-card.p2{border-left-color:var(--amarillo); background:#fffcf3}
+.gota-card.p3{border-left-color:var(--verde)}
+.gota-card-tit{font-weight:700; margin-bottom:4px}
+.gota-card-txt{font-size:.9rem; line-height:1.45}
+.gota-item{margin-bottom:6px}
+.gota-item .small{color:var(--agua-osc); margin-top:2px}
+.gota-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center}
+.gota-chip{border:1px solid var(--borde); background:#fff; border-radius:999px; padding:4px 10px;
+  font-size:.8rem; cursor:pointer; color:var(--tinta)}
+.gota-chip:hover{border-color:var(--bucor)}
+.gota-chip span{color:var(--gris)}
+.gota-tbl th,.gota-tbl td{padding:6px 6px; font-size:.85rem}
+
 /* ---------- Print (PDF) ---------- */
 @media print{
+  #gota{display:none !important}
   .appbar,.tabs,.no-print,.eval-bar{display:none !important}
   body{background:#fff}
   .card{box-shadow:none; border:1px solid #ccc; page-break-inside:avoid}

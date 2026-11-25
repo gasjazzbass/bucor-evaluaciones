@@ -221,6 +221,7 @@ function mostrarLogin() {
   $("#form-login").reset();
   clearInterval(notifTimer);
   bienvenidaMostrada = false; // así la próxima vez que entren se vuelve a mostrar el saludo
+  window.Gota?.detener();
 }
 
 function mostrarApp() {
@@ -240,6 +241,8 @@ function mostrarApp() {
   notifTimer = setInterval(cargarNotificaciones, 60000);
   // Saludo de bienvenida (solo una vez por ingreso; no tapa lo que abrió el push)
   if (!desdePush) mostrarBienvenida();
+  // Gota, el asistente: saluda cuando termina la bienvenida (~6 s)
+  window.Gota?.iniciar({ saludar: !desdePush, demora: 6800 });
   // Notificaciones push al panel del celular (pide permiso la 1ª vez)
   activarPush();
 }
