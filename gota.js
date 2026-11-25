@@ -25,35 +25,61 @@
     "Estilos · Mariposa": "Ondulaciones (delfín) primero sin brazos, con aletas si hay. Después sumá un brazo por vez.",
   };
 
-  // ---------- Avatar: una gota con carita, con distintas expresiones ----------
-  function avatarGota(mood = "feliz", size = 56) {
-    const uid = "gg" + Math.random().toString(36).slice(2, 8);
-    const ojos = mood === "fiesta"
-      ? `<path d="M21 40 q4 -5 8 0" class="gt-l"/><path d="M35 40 q4 -5 8 0" class="gt-l"/>`
-      : `<ellipse cx="25" cy="39" rx="3.4" ry="4.2" fill="#0E1E35"/><ellipse cx="39" cy="39" rx="3.4" ry="4.2" fill="#0E1E35"/>
-         <circle cx="26.3" cy="37.3" r="1.3" fill="#fff"/><circle cx="40.3" cy="37.3" r="1.3" fill="#fff"/>`;
-    const cejas = mood === "preocupada"
-      ? `<path d="M21 33.5 l7 -2.6" class="gt-l"/><path d="M43 33.5 l-7 -2.6" class="gt-l"/>`
-      : mood === "pensando" ? `<path d="M35 32 q4 -2.5 8 0" class="gt-l"/>` : "";
-    const boca = {
-      feliz:      `<path d="M26 47 q6 6 12 0" class="gt-l"/>`,
-      fiesta:     `<path d="M25 46 q7 10 14 0 z" fill="#0E1E35"/><path d="M28.5 49.5 q3.5 2.5 7 0" fill="#ff8a9a"/>`,
-      preocupada: `<path d="M27 50 q5 -4 10 0" class="gt-l"/>`,
-      pensando:   `<path d="M28 49 h8" class="gt-l"/>`,
-    }[mood] || "";
-    const extra = mood === "fiesta"
-      ? `<path d="M52 8 l1.6 3.6 3.6 1.6 -3.6 1.6 -1.6 3.6 -1.6 -3.6 -3.6 -1.6 3.6 -1.6z" fill="#ffd34d"/>
-         <path d="M9 16 l1 2.3 2.3 1 -2.3 1 -1 2.3 -1 -2.3 -2.3 -1 2.3 -1z" fill="#ffd34d"/>`
-      : mood === "preocupada"
-      ? `<path d="M48 27 q2.6 3.6 0 6 q-2.6 -2.4 0 -6z" fill="#dff3ff" stroke="#1b7cc4" stroke-width=".8"/>` : "";
-    return `<svg class="gota-svg" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">
-      <defs><linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#9ad8ff"/><stop offset="1" stop-color="#2E9BE8"/></linearGradient></defs>
-      <path d="M32 3 C32 3 11 27 11 40 a21 21 0 0 0 42 0 C53 27 32 3 32 3 Z" fill="url(#${uid})" stroke="#1b7cc4" stroke-width="1.5"/>
-      <path d="M20.5 27 q3.5 -8 8.5 -13" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".75"/>
-      <circle cx="18.5" cy="45.5" r="3.1" fill="#ff8a9a" opacity=".55"/><circle cx="45.5" cy="45.5" r="3.1" fill="#ff8a9a" opacity=".55"/>
-      ${cejas}${ojos}${boca}${extra}
-    </svg>`;
+  // ---------- Avatar: gotita en pixel art 16×16 (estilo 16 bits), con expresiones ----------
+  // o = contorno · b = cuerpo · s = sombra · h = brillo · m = ojos/boca · c = cachetes · y = destellos · w = gotita de sudor
+  const PALETA = { o: "#0E1E35", b: "#57BBFF", s: "#2E9BE8", h: "#E6F6FF", m: "#0E1E35", c: "#FF9DB0", y: "#FFD34D", w: "#BDE6FF" };
+  const BASE = [
+    "................",
+    ".......oo.......",
+    "......obbo......",
+    "......ohbo......",
+    ".....ohbbbo.....",
+    "....ohbbbbbo....",
+    "...ohbbbbbbbo...",
+    "..ohbbbbbbbbbo..",
+    "..obbbbbbbbbbo..",
+    "..obbbbbbbbbbo..",
+    "..obbbbbbbbbso..",
+    "..obbbbbbbbsso..",
+    "...obbbbbbsso...",
+    "....oooooooo....",
+    ".....oo..oo.....",
+    "................",
+  ];
+  function avatarGota(mood = "feliz", size = 64) {
+    const g = BASE.map((r) => r.split(""));
+    const pon = (pts, ch) => pts.forEach(([r, c]) => (g[r][c] = ch));
+    const ojos = [[8, 5], [9, 5], [8, 10], [9, 10]];
+    if (mood === "fiesta") {
+      pon([[9, 4], [8, 5], [9, 6], [9, 9], [8, 10], [9, 11]], "m");            // ojitos felices ^ ^
+      pon([[10, 6], [10, 7], [10, 8], [10, 9], [11, 7], [11, 8]], "m");      // boca abierta
+      pon([[1, 13], [2, 12], [2, 13], [2, 14], [3, 13], [4, 2]], "y");        // destellos
+    } else if (mood === "preocupada") {
+      pon(ojos, "m");
+      pon([[10, 7], [10, 8], [11, 6], [11, 9]], "m");                          // boca para abajo
+      pon([[5, 14], [6, 14]], "w");                                           // gotita de sudor
+    } else if (mood === "pensando") {
+      pon([[7, 5], [8, 5], [7, 10], [8, 10]], "m");                            // ojos mirando hacia arriba
+      pon([[10, 8], [10, 9]], "m");                                           // boquita de costado
+    } else {
+      pon(ojos, "m");
+      pon([[10, 6], [10, 9], [11, 7], [11, 8]], "m");                          // sonrisa
+    }
+    if (mood !== "pensando") pon([[10, 4], [10, 11]], "c");
+    // Un rectángulo por cada tramo horizontal del mismo color
+    let rects = "";
+    g.forEach((fila, y) => {
+      let x = 0;
+      while (x < 16) {
+        const ch = fila[x];
+        if (ch === ".") { x++; continue; }
+        let w = 1;
+        while (x + w < 16 && fila[x + w] === ch) w++;
+        rects += `<rect x="${x}" y="${y}" width="${w}" height="1" fill="${PALETA[ch]}"/>`;
+        x += w;
+      }
+    });
+    return `<svg class="gota-svg" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
   }
 
   const FRASE_MOOD = {
@@ -447,16 +473,91 @@
         <button class="gota-x" id="gota-x" aria-label="Cerrar">×</button>
         <div id="gota-burbuja-txt"></div>
       </div>
-      <button class="gota-btn" id="gota-btn" aria-label="Abrir a Gota, tu asistente" title="Gota, tu asistente">
-        <span id="gota-cara">${avatarGota("feliz", 58)}</span>
+      <button class="gota-btn" id="gota-btn" aria-label="Abrir a Gota, tu asistente" title="Gota, tu asistente (mantené presionado para moverla)">
+        <span id="gota-cara">${avatarGota("feliz", 64)}</span>
         <span class="gota-badge hidden" id="gota-badge"></span>
       </button>`;
     document.body.appendChild(wrap);
-    $("#gota-btn").addEventListener("click", abrirPanel);
+    habilitarArrastre($("#gota-btn"), wrap);
     $("#gota-burbuja").addEventListener("click", abrirPanel);
     $("#gota-x").addEventListener("click", (e) => { e.stopPropagation(); ocultarBurbuja(); });
+    aplicarPos();
     clearInterval(timerRefresco);
     timerRefresco = setInterval(() => refrescar(), REFRESCO_MS);
+  }
+
+  // ---------- Mover a Gota: mantener presionado y arrastrar (dedo o mouse) ----------
+  // La posición se guarda en este dispositivo, como proporción de la pantalla (sirve al girar el celu).
+  const POS_KEY = "gota-pos", TAM = 66, MARGEN = 8, ESPERA_MS = 380;
+  const leerPos = () => { try { return JSON.parse(localStorage.getItem(POS_KEY)); } catch (_) { return null; } };
+  const guardarPos = (p) => {
+    try { p ? localStorage.setItem(POS_KEY, JSON.stringify(p)) : localStorage.removeItem(POS_KEY); } catch (_) {}
+  };
+  const acotar = (v, max) => Math.min(max - TAM - MARGEN, Math.max(MARGEN, v));
+
+  function ponerEn(w, x, y) {
+    w.classList.add("g-movida");
+    w.style.left = x + "px"; w.style.top = y + "px";
+    w.classList.toggle("g-arriba", y + TAM / 2 < innerHeight * 0.4);   // la burbuja sale para abajo
+    w.classList.toggle("g-izq", x + TAM / 2 < innerWidth / 2);         // la burbuja sale para la derecha
+  }
+
+  function aplicarPos() {
+    const w = document.getElementById("gota");
+    if (!w) return;
+    const p = leerPos();
+    if (!p) {   // lugar original: abajo a la derecha
+      w.style.left = w.style.top = "";
+      w.classList.remove("g-movida", "g-arriba", "g-izq");
+      return;
+    }
+    ponerEn(w, acotar(p.x * innerWidth - TAM / 2, innerWidth), acotar(p.y * innerHeight - TAM / 2, innerHeight));
+  }
+  window.addEventListener("resize", aplicarPos);
+
+  function habilitarArrastre(btn, w) {
+    let timer = null, arrastrando = false, ini = null, offset = null, recien = false;
+    btn.addEventListener("contextmenu", (e) => e.preventDefault());   // sin menú del toque largo
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button) return;   // solo botón principal / dedo
+      ini = { x: e.clientX, y: e.clientY };
+      const r = w.getBoundingClientRect();
+      offset = { x: e.clientX - r.left, y: e.clientY - r.top };
+      clearTimeout(timer);
+      timer = setTimeout(() => {   // toque largo → modo arrastre
+        arrastrando = true;
+        w.classList.add("g-arrastrando");
+        ocultarBurbuja();
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        navigator.vibrate?.(15);
+      }, ESPERA_MS);
+    });
+    btn.addEventListener("pointermove", (e) => {
+      if (!ini) return;
+      if (!arrastrando) {
+        // Si el dedo se corrió antes del toque largo, no era para mover
+        if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 10) { clearTimeout(timer); ini = null; }
+        return;
+      }
+      e.preventDefault();
+      ponerEn(w, acotar(e.clientX - offset.x, innerWidth), acotar(e.clientY - offset.y, innerHeight));
+    });
+    const soltar = () => {
+      clearTimeout(timer);
+      if (arrastrando) {
+        const r = w.getBoundingClientRect();
+        guardarPos({ x: (r.left + TAM / 2) / innerWidth, y: (r.top + TAM / 2) / innerHeight });
+        w.classList.remove("g-arrastrando");
+        recien = true; setTimeout(() => (recien = false), 350);   // que soltarla no abra el panel
+      }
+      arrastrando = false; ini = null;
+    };
+    btn.addEventListener("pointerup", soltar);
+    btn.addEventListener("pointercancel", soltar);
+    btn.addEventListener("click", (e) => {
+      if (recien) { e.preventDefault(); return; }
+      abrirPanel();
+    });
   }
 
   // Se oculta mientras se carga una observación (ahí abajo está el botón Guardar)
@@ -470,7 +571,7 @@
 
   function pintarBoton() {
     if (!ultimo) return;
-    $("#gota-cara").innerHTML = avatarGota(ultimo.mood, 58);
+    $("#gota-cara").innerHTML = avatarGota(ultimo.mood, 64);
     const b = $("#gota-badge");
     if (ultimo.urgentes) { b.textContent = ultimo.urgentes; b.classList.remove("hidden"); }
     else b.classList.add("hidden");
@@ -505,9 +606,14 @@
         <div><h3 style="margin:0">Gota</h3><div class="small muted">${FRASE_MOOD[res ? res.mood : "pensando"]}</div></div></div>
       ${res ? (res.cards.length ? res.cards.map(htmlCard).join("") : `<p class="muted">No tengo avisos por ahora.</p>`)
             : `<p class="muted">Un segundito…</p>`}
+      ${res ? `<p class="small muted" style="margin:4px 0 0">👆 Tip: mantené presionada a Gota para moverla a donde te quede más cómoda.
+        ${leerPos() ? `<button class="btn ghost sm" id="gota-reubicar" style="margin-left:4px">📍 Volver a su lugar</button>` : ""}</p>` : ""}
       <div class="modal-actions"><button class="btn primary" id="gota-cerrar">Cerrar</button></div>
     </div>`);
     $("#gota-cerrar").addEventListener("click", cerrarModal);
+    $("#gota-reubicar")?.addEventListener("click", () => {
+      guardarPos(null); aplicarPos(); cerrarModal(); toast("Gota volvió a su lugar", "ok");
+    });
     const root = $("#modal-root");
     root.querySelectorAll(".gota-chip").forEach((b) => b.addEventListener("click", () => {
       cerrarModal();
