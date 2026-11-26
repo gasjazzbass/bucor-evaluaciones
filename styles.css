@@ -367,6 +367,8 @@ body.con-gota .wrap{padding-bottom:96px}   /* que Gota no tape lo último de la 
 .gota-card.p2{border-left-color:var(--amarillo); background:#fffcf3}
 .gota-card.p3{border-left-color:var(--verde)}
 .gota-card-tit{font-weight:700; margin-bottom:4px}
+.gota-nuevo{display:inline-block; background:var(--rojo); color:#fff; font-size:.66rem; font-weight:700;
+  padding:1px 7px; border-radius:999px; margin-left:4px; vertical-align:middle; letter-spacing:.3px}
 .gota-card-txt{font-size:.9rem; line-height:1.45}
 .gota-item{margin-bottom:6px}
 .gota-item .small{color:var(--agua-osc); margin-top:2px}

@@ -693,14 +693,17 @@ async function viewFichaAlumno(v) {
   const esAdmin = state.profile.rol === "admin";
   const gestor = esCoord || esAdmin;   // quién puede crear/editar/borrar (el admin puede corregir todo)
 
-  // Verificación por video (solo cuando el alumno está aprobado)
+  // Verificación por video: se pide cuando el alumno está aprobado, pero si ya hay videos cargados
+  // la tarjeta se muestra SIEMPRE (aunque el alumno haya dejado de figurar como aprobado),
+  // así nunca queda una verificación pendiente que no se puede ver ni revisar.
   let verif = null, url1 = null, url2 = null;
-  if (est.aprobado) {
+  {
     const { data } = await supa.from("verificaciones").select("*").eq("alumno_id", id).maybeSingle();
     verif = data || null;
     if (verif) [url1, url2] = await Promise.all([urlFirmada(verif.video1_path), urlFirmada(verif.video2_path)]);
   }
-  const verifCard = est.aprobado ? htmlVerificacion({ verif, esCoord, url1, url2 }) : "";
+  const conCierre = est.aprobado || !!verif;
+  const verifCard = conCierre ? htmlVerificacion({ verif, esCoord, url1, url2, aprobado: est.aprobado }) : "";
 
   // Video inicial: disponible una vez que hay una primera observación
   let vi = null, urlVi = null;
@@ -810,7 +813,7 @@ async function viewFichaAlumno(v) {
         });
     }));
 
-  if (est.aprobado) wireVerificacion(id, verif, esCoord);
+  if (conCierre) wireVerificacion(id, verif, esCoord);
   if (obs.length >= 1) wireVideoInicial(id, vi, esCoord);
 
   // Chat con el coordinador / admin, y deep-link si vengo de una notificación
@@ -820,9 +823,11 @@ async function viewFichaAlumno(v) {
 }
 
 /* ---------- verificación: HTML + eventos ---------- */
-function htmlVerificacion({ verif, esCoord, url1, url2 }) {
+function htmlVerificacion({ verif, esCoord, url1, url2, aprobado = true }) {
   const estado = verif?.estado;
-  const pide = esCoord && (!verif || estado === "rechazado");   // el coordinador todavía tiene que subirlos
+  const pide = esCoord && aprobado && (!verif || estado === "rechazado");   // el coordinador todavía tiene que subirlos
+  const avisoNoAprobado = aprobado ? "" : `<p class="small" style="background:var(--amarillo-bg);color:var(--amarillo);padding:8px 10px;border-radius:10px;margin:8px 0 0">
+    ⚠️ Este alumno <b>ya no figura como aprobado</b> (se modificaron sus observaciones), pero tiene videos de cierre cargados.</p>`;
   const borde = estado === "verificado" ? "var(--verde)" : estado === "pendiente" ? "var(--amarillo)"
     : estado === "rechazado" ? "var(--rojo)" : "var(--bucor)";
   const videos = (url1 || url2) ? `<div class="row" style="margin-top:8px">
@@ -851,12 +856,13 @@ function htmlVerificacion({ verif, esCoord, url1, url2 }) {
            </div>`;
   }
 
-  return `<div class="card ${pide ? "card-accion" : ""}" style="border:2px solid ${borde}">
+  return `<div class="card ${pide ? "card-accion" : ""}" id="card-cierre" style="border:2px solid ${borde}">
     ${pide ? `<div class="aviso-accion no-print">⚠️ Acción requerida</div>` : ""}
     <div style="display:flex;align-items:center;gap:10px">
-      <h3 style="margin:0;flex:1">${pide ? "📹 ¡Faltan los videos de verificación!" : "📹 Verificación por video"}</h3>
+      <h3 style="margin:0;flex:1">${pide ? "📹 ¡Faltan los videos de verificación!" : "📹 Verificación de cierre (2 videos)"}</h3>
       ${badgeVerif(estado)}
     </div>
+    ${avisoNoAprobado}
     ${videos}
     ${cuerpo}
     ${verif ? `<div class="no-print" style="margin-top:10px;text-align:right"><button class="btn ghost sm" id="btn-eliminar-videos" style="color:var(--rojo)">🗑 Eliminar videos</button></div>` : ""}
@@ -938,7 +944,7 @@ function htmlVideoInicial({ vi, esCoord, url }) {
            </div>`;
   }
 
-  return `<div class="card ${pide ? "card-accion" : ""}" style="border:2px solid ${borde}">
+  return `<div class="card ${pide ? "card-accion" : ""}" id="card-inicial" style="border:2px solid ${borde}">
     ${pide ? `<div class="aviso-accion no-print">⚠️ Acción requerida</div>` : ""}
     <div style="display:flex;align-items:center;gap:10px">
       <h3 style="margin:0;flex:1">${pide ? "🎬 ¡Falta subir el video inicial!" : "🎬 Video inicial"}</h3>
@@ -1012,10 +1018,15 @@ function modalRevisionVideo({ tabla, alumnoId, estado, tipo }) {
     const texto = $("#rev-texto").value.trim();
     if (rechaza && !texto) { toast("Escribí el motivo del rechazo", "err"); return; }
     const btn = $("#rev-ok"); btn.disabled = true;
-    const { error } = await supa.from(tabla).update({
+    const { data: cambiados, error } = await supa.from(tabla).update({
       estado, comentario: texto || null, revisado_por: state.profile.id, revisado_en: new Date().toISOString(),
-    }).eq("alumno_id", alumnoId);
+    }).eq("alumno_id", alumnoId).select("alumno_id, estado");
     if (error) { toast(error.message, "err"); btn.disabled = false; return; }
+    // Confirmamos que el cambio quedó guardado (si no, avisamos en lugar de seguir como si nada)
+    if (!cambiados?.length || cambiados[0].estado !== estado) {
+      toast("No se pudo guardar la revisión: el video ya no está o cambió. Recargá la página y probá de nuevo.", "err");
+      btn.disabled = false; return;
+    }
     const { error: e2 } = await supa.from("mensajes").insert({
       alumno_id: alumnoId, autor_id: state.profile.id, texto,
       etiqueta: (rechaza ? "rechazo_" : "verif_") + (tipo === "inicial" ? "inicial" : "cierre"),
@@ -1387,7 +1398,7 @@ async function viewVerificaciones(v) {
   const okN = all.filter((x) => x.estado === "verificado").length;
   const rechN = all.filter((x) => x.estado === "rechazado").length;
 
-  const fila = (x) => `<div class="alumno" data-id="${x.alumno_id}">
+  const fila = (x) => `<div class="alumno" data-id="${x.alumno_id}" data-kind="${x.kind}">
     <div class="ava">${esc(iniciales(x.alumnos?.nombre))}</div>
     <div class="info"><b>${esc(x.alumnos?.nombre || "—")}</b>
       <div class="small muted">${x.kind === "inicial" ? "🎬 Video inicial" : "📹 Verificación de cierre"} · ${esc(sedeNombre(x.alumnos?.sede_id))} · enviado ${fmtFecha((x.subido_en || "").slice(0, 10))}</div></div>
@@ -1407,8 +1418,12 @@ async function viewVerificaciones(v) {
       ${pend.length ? pend.map(fila).join("") : `<p class="muted">No hay videos pendientes de verificar. 🎉</p>`}
     </div>`;
 
+  // "Revisar →" lleva directo a la tarjeta exacta (cierre o inicial) y la resalta
   v.querySelectorAll(".alumno").forEach((el) =>
-    el.addEventListener("click", () => navegar("alumno", { alumnoId: Number(el.dataset.id) })));
+    el.addEventListener("click", () => navegar("alumno", {
+      alumnoId: Number(el.dataset.id),
+      scrollTo: el.dataset.kind === "inicial" ? "card-inicial" : "card-cierre",
+    })));
 }
 
 /* ============================================================

@@ -200,6 +200,7 @@
     if (sinLeer.length) {
       const porAlumno = [...new Set(sinLeer.map((n) => Number(n.alumno_id)))];
       cards.push({
+        clave: "msj|" + sinLeer.map((n) => n.id).sort().join(","),
         prio: 1, icono: "💬", titulo: "Mensajes del administrador sin leer",
         texto: `Tenés ${plural(sinLeer.length, "mensaje nuevo", "mensajes nuevos")} en ${plural(porAlumno.length, "alumno", "alumnos")}.`,
         corto: `tenés ${plural(sinLeer.length, "mensaje nuevo", "mensajes nuevos")} del administrador 💬`,
@@ -259,6 +260,7 @@
       const proy = r.proy != null ? ` A este ritmo cerrarías con unos <b>${r.proy}</b>.` : "";
       const porSemana = Math.ceil(r.faltan / r.semanasRest);
       cards.push({
+        clave: `ritmo|${aprob}|${m.sedeAprob}`,
         prio: r.atrasado ? 1 : 3, icono: r.atrasado ? "⏱️" : "📈",
         titulo: r.atrasado ? "Ritmo por debajo de la meta" : "Ritmo del trimestre",
         texto: `Pasó el <b>${r.pctTiempo}%</b> del trimestre y llevás <b>${aprob} de ${m.sedeAprob}</b> aprobados (${r.pctMeta}% de la meta).${proy}
@@ -372,6 +374,7 @@
           : { pre: Number(n.pre_alumno_id), nombre: "Pre-equipo", chat: true });
       });
       cards.push({
+        clave: "msj|" + sinLeer.map((n) => n.id).sort().join(","),
         prio: 1, icono: "💬", titulo: "Mensajes de coordinadores sin leer",
         texto: `Tenés ${plural(sinLeer.length, "mensaje nuevo", "mensajes nuevos")} esperando respuesta.`,
         corto: `tenés ${plural(sinLeer.length, "mensaje", "mensajes")} de coordinadores sin leer 💬`,
@@ -383,6 +386,7 @@
     const pend = (vc || []).length + (vin || []).length;
     if (pend) {
       cards.push({
+        clave: "pend|" + [...(vc || []).map((x) => "c" + x.alumno_id), ...(vin || []).map((x) => "i" + x.alumno_id)].sort().join(","),
         prio: 1, icono: "📹", titulo: "Videos por verificar",
         texto: `Hay ${plural(pend, "video", "videos")} esperando tu revisión (${(vc || []).length} de cierre · ${(vin || []).length} iniciales).`,
         corto: `hay ${plural(pend, "video", "videos")} esperando tu verificación 📹`,
@@ -401,6 +405,7 @@
     const atrasadas = porSede.filter((p) => p.rt?.atrasado);
     if (atrasadas.length) {
       cards.push({
+        clave: "sedes|" + atrasadas.map((p) => `${p.sede.id}:${p.ap}`).join(","),
         prio: 1, icono: "⏱️", titulo: "Sedes con ritmo por debajo de la meta",
         texto: atrasadas.map((p) => `<b>${esc(p.sede.nombre)}</b>${p.coord?.nombre ? ` (${esc(p.coord.nombre)})` : ""}: ${p.ap}/${m.sedeAprob} aprobados con el ${p.rt.pctTiempo}% del trimestre transcurrido.`).join("<br>"),
         corto: `${plural(atrasadas.length, "sede viene", "sedes vienen")} por debajo de la meta ⏱️`,
@@ -424,6 +429,7 @@
     const r = ritmo(trim, aprob, m.grupoAprob, rows.length);
     if (r) {
       cards.push({
+        clave: `ritmo|${aprob}|${m.grupoAprob}`,
         prio: r.atrasado ? 1 : 3, icono: r.cumplido ? "🏆" : "📈", titulo: "Ritmo general del grupo",
         texto: `Pasó el <b>${r.pctTiempo}%</b> del trimestre y el grupo lleva <b>${aprob} de ${m.grupoAprob}</b> aprobados (${r.pctMeta}% de la meta).
           ${r.proy != null && !r.cumplido ? ` A este ritmo cerraría con unos <b>${r.proy}</b>.` : ""}`,
@@ -457,6 +463,23 @@
   }
 
   const calcular = () => (state.profile?.rol === "admin" ? calcularAdmin() : calcularCoordinador());
+
+  // ---------- Avisos ya vistos ("Marcar como leído") ----------
+  // Cada aviso urgente tiene una "huella" (qué alumnos, qué mensajes, cuántos aprobados…).
+  // Al marcar como leído se guardan las huellas; si un aviso cambia, vuelve a contar como nuevo.
+  const claveCard = (c) => c.clave || `${c.titulo}|${(c.alumnos || []).map((a) => a.id ?? "p" + a.pre).sort().join(",")}`;
+  const vistosKey = () => "gota-vistos-" + (state.profile?.id || "");
+  const leerVistos = () => {
+    try { return new Set(JSON.parse(localStorage.getItem(vistosKey())) || []); } catch (_) { return new Set(); }
+  };
+  const nuevosDe = (res) => {
+    const v = leerVistos();
+    return (res?.cards || []).filter((c) => c.prio === 1 && !v.has(claveCard(c)));
+  };
+  function marcarLeido() {
+    const claves = (ultimo?.cards || []).filter((c) => c.prio === 1).map(claveCard);
+    try { localStorage.setItem(vistosKey(), JSON.stringify(claves)); } catch (_) {}
+  }
 
   // ============================================================
   //  INTERFAZ · botón flotante, burbuja de saludo y panel
@@ -573,7 +596,8 @@
     if (!ultimo) return;
     $("#gota-cara").innerHTML = avatarGota(ultimo.mood, 64);
     const b = $("#gota-badge");
-    if (ultimo.urgentes) { b.textContent = ultimo.urgentes; b.classList.remove("hidden"); }
+    const n = nuevosDe(ultimo).length;   // solo avisos urgentes que todavía no marcaste como leídos
+    if (n) { b.textContent = n; b.classList.remove("hidden"); }
     else b.classList.add("hidden");
   }
 
@@ -587,13 +611,14 @@
   }
   function ocultarBurbuja() { $("#gota-burbuja")?.classList.add("hidden"); }
 
-  function htmlCard(c) {
+  function htmlCard(c, vistos) {
+    const nuevo = c.prio === 1 && vistos && !vistos.has(claveCard(c));
     const chips = (c.alumnos || []).slice(0, MAX_CHIPS).map((a) =>
       `<button class="gota-chip" ${a.pre ? `data-pre="${a.pre}"` : `data-al="${a.id}"`} ${a.chat ? 'data-chat="1"' : ""}>
         ${esc(a.nombre)}${a.extra ? ` <span>${esc(a.extra)}</span>` : ""}</button>`).join("");
     const mas = (c.alumnos || []).length > MAX_CHIPS ? `<span class="small muted">+${c.alumnos.length - MAX_CHIPS} más</span>` : "";
     return `<div class="gota-card p${c.prio}">
-      <div class="gota-card-tit">${c.icono} ${esc(c.titulo)}</div>
+      <div class="gota-card-tit">${c.icono} ${esc(c.titulo)}${nuevo ? ` <span class="gota-nuevo">Nuevo</span>` : ""}</div>
       <div class="gota-card-txt">${c.texto}</div>
       ${chips || mas ? `<div class="gota-chips">${chips}${mas}</div>` : ""}
       ${c.accion ? `<div style="margin-top:8px"><button class="btn agua sm" data-route="${c.accion.route}">${esc(c.accion.label)} →</button></div>` : ""}
@@ -601,16 +626,25 @@
   }
 
   function pintarPanel(res) {
+    const vistos = leerVistos();
+    const hayNuevos = res && nuevosDe(res).length > 0;
     abrirModal(`<div class="gota-panel">
       <div class="gota-head">${avatarGota(res ? res.mood : "pensando", 64)}
         <div><h3 style="margin:0">Gota</h3><div class="small muted">${FRASE_MOOD[res ? res.mood : "pensando"]}</div></div></div>
-      ${res ? (res.cards.length ? res.cards.map(htmlCard).join("") : `<p class="muted">No tengo avisos por ahora.</p>`)
+      ${res ? (res.cards.length ? res.cards.map((c) => htmlCard(c, vistos)).join("") : `<p class="muted">No tengo avisos por ahora.</p>`)
             : `<p class="muted">Un segundito…</p>`}
       ${res ? `<p class="small muted" style="margin:4px 0 0">👆 Tip: mantené presionada a Gota para moverla a donde te quede más cómoda.
         ${leerPos() ? `<button class="btn ghost sm" id="gota-reubicar" style="margin-left:4px">📍 Volver a su lugar</button>` : ""}</p>` : ""}
-      <div class="modal-actions"><button class="btn primary" id="gota-cerrar">Cerrar</button></div>
+      <div class="modal-actions">
+        ${hayNuevos ? `<button class="btn ghost" id="gota-leido">✓ Marcar como leído</button>` : ""}
+        <button class="btn primary" id="gota-cerrar">Cerrar</button>
+      </div>
     </div>`);
     $("#gota-cerrar").addEventListener("click", cerrarModal);
+    $("#gota-leido")?.addEventListener("click", () => {
+      marcarLeido(); pintarBoton(); pintarPanel(ultimo);
+      toast("Listo: avisos marcados como leídos ✓", "ok");
+    });
     $("#gota-reubicar")?.addEventListener("click", () => {
       guardarPos(null); aplicarPos(); cerrarModal(); toast("Gota volvió a su lugar", "ok");
     });
