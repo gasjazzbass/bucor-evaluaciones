@@ -442,23 +442,53 @@
     return { mood, saludo, cards, urgentes: urgentes.length };
   }
 
-  const calcular = () => (state.profile?.rol === "admin" ? calcularAdmin() : calcularCoordinador());
+  // Antes de cada cálculo trae de la base qué avisos ya marcaste como leídos (sincroniza los dispositivos)
+  const calcular = async () => {
+    await cargarVistos();
+    return state.profile?.rol === "admin" ? calcularAdmin() : calcularCoordinador();
+  };
 
-  // ---------- Avisos ya vistos ("Marcar como leído") ----------
+  // ---------- Avisos ya vistos ("Marcar como leído"), sincronizados entre dispositivos ----------
   // Cada aviso urgente tiene una "huella" (qué alumnos, qué mensajes, cuántos aprobados…).
-  // Al marcar como leído se guardan las huellas; si un aviso cambia, vuelve a contar como nuevo.
+  // Al marcar como leído se guardan las huellas en la base (tabla gota_vistos, una fila por usuario);
+  // si un aviso cambia, vuelve a contar como nuevo. En el dispositivo queda una copia por si no hay conexión.
   const claveCard = (c) => c.clave || `${c.titulo}|${(c.alumnos || []).map((a) => a.id ?? "p" + a.pre).sort().join(",")}`;
   const vistosKey = () => "gota-vistos-" + (state.profile?.id || "");
-  const leerVistos = () => {
+  let vistos = null;   // Set con las huellas vistas (null = todavía no se cargó)
+  const leerVistosLocal = () => {
     try { return new Set(JSON.parse(localStorage.getItem(vistosKey())) || []); } catch (_) { return new Set(); }
   };
+  const guardarVistosLocal = () => {
+    try { localStorage.setItem(vistosKey(), JSON.stringify([...vistos])); } catch (_) {}
+  };
+  const leerVistos = () => vistos || leerVistosLocal();
+  async function cargarVistos() {
+    if (!state.profile) return;
+    try {
+      const { data, error } = await supa.from("gota_vistos").select("claves").eq("usuario_id", state.profile.id).maybeSingle();
+      if (error) throw error;
+      if (data && Array.isArray(data.claves)) { vistos = new Set(data.claves); guardarVistosLocal(); }
+      else {   // primera vez en la base: subimos lo que ya estaba marcado en este dispositivo
+        vistos = leerVistosLocal();
+        if (vistos.size) subirVistos();
+      }
+    } catch (e) {
+      vistos = leerVistosLocal();   // sin conexión (o sin la migración 22): usamos la copia del dispositivo
+    }
+  }
+  function subirVistos() {
+    supa.from("gota_vistos")
+      .upsert({ usuario_id: state.profile.id, claves: [...vistos], actualizado: new Date().toISOString() })
+      .then(({ error }) => { if (error) console.warn("Gota: no se pudo sincronizar lo leído:", error.message); });
+  }
   const nuevosDe = (res) => {
     const v = leerVistos();
     return (res?.cards || []).filter((c) => c.prio === 1 && !v.has(claveCard(c)));
   };
   function marcarLeido() {
-    const claves = (ultimo?.cards || []).filter((c) => c.prio === 1).map(claveCard);
-    try { localStorage.setItem(vistosKey(), JSON.stringify(claves)); } catch (_) {}
+    vistos = new Set((ultimo?.cards || []).filter((c) => c.prio === 1).map(claveCard));
+    guardarVistosLocal();
+    subirVistos();
   }
 
   // ============================================================
@@ -963,6 +993,7 @@
     montado = false; saludoHecho = false; ultimo = null;
     Object.assign(sat, { n: 0, vis: false, tween: null, pulso: 0 });
     estado = "tranquila"; expresionBase = "tranquila"; campanaAntes = null;
+    vistos = null;   // si entra otra persona en este dispositivo, se cargan las suyas
   }
 
   // Cada cambio de pantalla actualiza si Gota se ve o no
