@@ -25,61 +25,41 @@
     "Estilos · Mariposa": "Ondulaciones (delfín) primero sin brazos, con aletas si hay. Después sumá un brazo por vez.",
   };
 
-  // ---------- Avatar: gotita en pixel art 16×16 (estilo 16 bits), con expresiones ----------
-  // o = contorno · b = cuerpo · s = sombra · h = brillo · m = ojos/boca · c = cachetes · y = destellos · w = gotita de sudor
-  const PALETA = { o: "#0E1E35", b: "#57BBFF", s: "#2E9BE8", h: "#E6F6FF", m: "#0E1E35", c: "#FF9DB0", y: "#FFD34D", w: "#BDE6FF" };
-  const BASE = [
-    "................",
-    ".......oo.......",
-    "......obbo......",
-    "......ohbo......",
-    ".....ohbbbo.....",
-    "....ohbbbbbo....",
-    "...ohbbbbbbbo...",
-    "..ohbbbbbbbbbo..",
-    "..obbbbbbbbbbo..",
-    "..obbbbbbbbbbo..",
-    "..obbbbbbbbbso..",
-    "..obbbbbbbbsso..",
-    "...obbbbbbsso...",
-    "....oooooooo....",
-    ".....oo..oo.....",
-    "................",
-  ];
-  function avatarGota(mood = "feliz", size = 64) {
-    const g = BASE.map((r) => r.split(""));
-    const pon = (pts, ch) => pts.forEach(([r, c]) => (g[r][c] = ch));
-    const ojos = [[8, 5], [9, 5], [8, 10], [9, 10]];
-    if (mood === "fiesta") {
-      pon([[9, 4], [8, 5], [9, 6], [9, 9], [8, 10], [9, 11]], "m");            // ojitos felices ^ ^
-      pon([[10, 6], [10, 7], [10, 8], [10, 9], [11, 7], [11, 8]], "m");      // boca abierta
-      pon([[1, 13], [2, 12], [2, 13], [2, 14], [3, 13], [4, 2]], "y");        // destellos
-    } else if (mood === "preocupada") {
-      pon(ojos, "m");
-      pon([[10, 7], [10, 8], [11, 6], [11, 9]], "m");                          // boca para abajo
-      pon([[5, 14], [6, 14]], "w");                                           // gotita de sudor
-    } else if (mood === "pensando") {
-      pon([[7, 5], [8, 5], [7, 10], [8, 10]], "m");                            // ojos mirando hacia arriba
-      pon([[10, 8], [10, 9]], "m");                                           // boquita de costado
-    } else {
-      pon(ojos, "m");
-      pon([[10, 6], [10, 9], [11, 7], [11, 8]], "m");                          // sonrisa
+  // ---------- Avatar: una esfera de agua con ojos de tinta ----------
+  // Ánimo según las reglas → expresión de los ojos
+  const EXPRESION = { feliz: "tranquila", fiesta: "feliz", preocupada: "preocupada", pensando: "pensando" };
+  // Versión quieta, para el encabezado del panel
+  function esferaHTML(mood = "feliz") {
+    return `<span class="gota-esfera e-${EXPRESION[mood] || "tranquila"}" aria-hidden="true">
+      <span class="piel"></span><span class="ojos"><span class="ojo izq"></span><span class="ojo der"></span></span></span>`;
+  }
+
+  // Lente de agua: un mapa de desplazamiento que curva lo que está debajo de Gota
+  // (el centro aumenta, el borde comprime, como una gota real). Solo Chrome lo aplica;
+  // en Safari/iPhone Gota queda como vidrio esmerilado.
+  const CON_LENTE = /Chrome\//.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+  function crearLente() {
+    if (document.getElementById("gota-lente")) return;
+    const N = 112, cv = document.createElement("canvas");
+    cv.width = cv.height = N;
+    const cx = cv.getContext("2d"), img = cx.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (i + .5) / N * 2 - 1, y = (j + .5) / N * 2 - 1, r = Math.hypot(x, y);
+      let dx = 0, dy = 0;
+      if (r < 1) { const k = 1 - Math.sqrt(1 - r * r), m = .22 - .95 * k * k; dx = -m * x; dy = -m * y; }
+      const o = (j * N + i) * 4;
+      img.data[o] = Math.max(0, Math.min(255, Math.round(128 + dx * 127.5)));
+      img.data[o + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127.5)));
+      img.data[o + 2] = 128; img.data[o + 3] = 255;
     }
-    if (mood !== "pensando") pon([[10, 4], [10, 11]], "c");
-    // Un rectángulo por cada tramo horizontal del mismo color
-    let rects = "";
-    g.forEach((fila, y) => {
-      let x = 0;
-      while (x < 16) {
-        const ch = fila[x];
-        if (ch === ".") { x++; continue; }
-        let w = 1;
-        while (x + w < 16 && fila[x + w] === ch) w++;
-        rects += `<rect x="${x}" y="${y}" width="${w}" height="1" fill="${PALETA[ch]}"/>`;
-        x += w;
-      }
-    });
-    return `<svg class="gota-svg" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+    cx.putImageData(img, 0, 0);
+    const defs = document.createElement("div");
+    defs.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <filter id="gota-lente" x="0" y="0" width="56" height="56" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feImage href="${cv.toDataURL()}" x="0" y="0" width="56" height="56" preserveAspectRatio="none" result="mapa"></feImage>
+        <feDisplacementMap in="SourceGraphic" in2="mapa" scale="56" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
+      </filter></svg>`;
+    document.body.appendChild(defs.firstElementChild);
   }
 
   const FRASE_MOOD = {
@@ -482,135 +462,404 @@
   }
 
   // ============================================================
-  //  INTERFAZ · botón flotante, burbuja de saludo y panel
+  //  INTERFAZ · la esfera de agua, la burbuja de saludo y el panel
   // ============================================================
-  let montado = false, ultimo = null, saludoHecho = false, timerBurbuja = null, timerRefresco = null;
+  const R = 28, MARGEN = 12, ESPERA_MS = 380, IMAN = 72, DORMIR_MS = 45000;
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let montado = false, ultimo = null, saludoHecho = false;
+  let timerBurbuja = null, timerRefresco = null, timerVida = null, timerParpadeo = null, raf = 0;
+  let capa, gota, cuerpo, ojosEl, sombra, ondas, bur, satGota, satCuello, satHueco, satBrillo, satNum;
+
+  // Estado físico: posición, velocidad, deformación tipo mercurio y mirada
+  const st = {
+    x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, tx: null, ty: null, arrastre: false,
+    eje: 0, s: 0, sv: 0, lift: 0, liftT: 0, p: 0, pv: 0,
+    mirX: 0, mirY: 0, mirTX: 0, mirTY: 0, ultimoMirar: -1e9, proxVistazo: 0, finVistazo: 0, vistazo: [0, 0],
+  };
+  const W = () => innerWidth, H = () => innerHeight;
+  const clampX = (v) => Math.min(W() - R - MARGEN, Math.max(R + MARGEN, v));
+  const clampY = (v) => Math.min(H() - R - MARGEN, Math.max(R + MARGEN, v));
+  const casa = () => ({ x: W() - R - 18, y: H() - R - 18 });   // lugar original: abajo a la derecha
 
   function montar() {
     if (montado) return;
     montado = true;
-    const wrap = document.createElement("div");
-    wrap.id = "gota"; wrap.className = "no-print";
-    wrap.innerHTML = `
-      <div class="gota-burbuja hidden" id="gota-burbuja" role="status">
+    crearLente();
+    capa = document.createElement("div");
+    capa.id = "gota-capa"; capa.className = "no-print";
+    capa.innerHTML = `
+      <div id="gota-ondas"></div>
+      <div class="gota-sombra" id="gota-sombra"></div>
+      <svg class="gota-sat" aria-hidden="true">
+        <defs><mask id="gota-sat-mascara" maskUnits="userSpaceOnUse" x="-4000" y="-4000" width="12000" height="12000">
+          <rect x="-4000" y="-4000" width="12000" height="12000" fill="#fff"></rect>
+          <circle id="gota-sat-hueco" r="27.6" fill="#000"></circle></mask></defs>
+        <path id="gota-sat-cuello" mask="url(#gota-sat-mascara)"></path>
+        <circle class="sat-gota" id="gota-sat-gota" r="0"></circle>
+        <ellipse id="gota-sat-brillo" fill="#fff" opacity=".42" rx="0" ry="0"></ellipse>
+        <text id="gota-sat-num" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="10.5" font-weight="700"></text>
+      </svg>
+      <div class="gota e-tranquila" id="gota" role="button" tabindex="0"
+           aria-label="Gota, tu asistente. Tocá para ver sus avisos; mantené presionado para moverla.">
+        <div class="gota-cuerpo" id="gota-cuerpo">
+          <div class="piel" id="gota-piel"></div>
+          <div class="ojos" id="gota-ojos"><span class="ojo izq"></span><span class="ojo der"></span></div>
+        </div>
+      </div>
+      <div class="gota-burbuja" id="gota-burbuja" role="status">
         <button class="gota-x" id="gota-x" aria-label="Cerrar">×</button>
         <div id="gota-burbuja-txt"></div>
-      </div>
-      <button class="gota-btn" id="gota-btn" aria-label="Abrir a Gota, tu asistente" title="Gota, tu asistente (mantené presionado para moverla)">
-        <span id="gota-cara">${avatarGota("feliz", 64)}</span>
-        <span class="gota-badge hidden" id="gota-badge"></span>
-      </button>`;
-    document.body.appendChild(wrap);
-    habilitarArrastre($("#gota-btn"), wrap);
-    $("#gota-burbuja").addEventListener("click", abrirPanel);
+      </div>`;
+    document.body.appendChild(capa);
+    gota = $("#gota"); cuerpo = $("#gota-cuerpo"); ojosEl = $("#gota-ojos"); sombra = $("#gota-sombra");
+    ondas = $("#gota-ondas"); bur = $("#gota-burbuja");
+    satGota = $("#gota-sat-gota"); satCuello = $("#gota-sat-cuello"); satHueco = $("#gota-sat-hueco");
+    satBrillo = $("#gota-sat-brillo"); satNum = $("#gota-sat-num");
+    if (CON_LENTE) {
+      const f = "url(#gota-lente) blur(.5px) saturate(1.7) brightness(1.06)", piel = $("#gota-piel");
+      piel.style.backdropFilter = f; piel.style.webkitBackdropFilter = f;
+    }
+    habilitarToques();
+    bur.addEventListener("click", abrirPanel);
     $("#gota-x").addEventListener("click", (e) => { e.stopPropagation(); ocultarBurbuja(); });
+    document.addEventListener("pointermove", alPuntero, { passive: true });
+    document.addEventListener("pointerdown", alPuntero, { passive: true });
+    document.addEventListener("keydown", actividad);
     aplicarPos();
-    clearInterval(timerRefresco);
-    timerRefresco = setInterval(() => refrescar(), REFRESCO_MS);
+    ultimaActividad = performance.now();
+    programarParpadeo();
+    clearInterval(timerRefresco); timerRefresco = setInterval(() => refrescar(), REFRESCO_MS);
+    clearInterval(timerVida); timerVida = setInterval(vida, 1000);
+    tPrev = performance.now();
+    raf = requestAnimationFrame(frame);
   }
 
-  // ---------- Mover a Gota: mantener presionado y arrastrar (dedo o mouse) ----------
-  // La posición se guarda en este dispositivo, como proporción de la pantalla (sirve al girar el celu).
-  const POS_KEY = "gota-pos", TAM = 66, MARGEN = 8, ESPERA_MS = 380;
+  // ---------- Posición guardada en este dispositivo (proporción de la pantalla) ----------
+  const POS_KEY = "gota-pos";
   const leerPos = () => { try { return JSON.parse(localStorage.getItem(POS_KEY)); } catch (_) { return null; } };
   const guardarPos = (p) => {
     try { p ? localStorage.setItem(POS_KEY, JSON.stringify(p)) : localStorage.removeItem(POS_KEY); } catch (_) {}
   };
-  const acotar = (v, max) => Math.min(max - TAM - MARGEN, Math.max(MARGEN, v));
-
-  function ponerEn(w, x, y) {
-    w.classList.add("g-movida");
-    w.style.left = x + "px"; w.style.top = y + "px";
-    w.classList.toggle("g-arriba", y + TAM / 2 < innerHeight * 0.4);   // la burbuja sale para abajo
-    w.classList.toggle("g-izq", x + TAM / 2 < innerWidth / 2);         // la burbuja sale para la derecha
-  }
-
   function aplicarPos() {
-    const w = document.getElementById("gota");
-    if (!w) return;
-    const p = leerPos();
-    if (!p) {   // lugar original: abajo a la derecha
-      w.style.left = w.style.top = "";
-      w.classList.remove("g-movida", "g-arriba", "g-izq");
-      return;
-    }
-    ponerEn(w, acotar(p.x * innerWidth - TAM / 2, innerWidth), acotar(p.y * innerHeight - TAM / 2, innerHeight));
+    const p = leerPos(), c = casa();
+    st.x = clampX(p ? p.x * W() : c.x); st.y = clampY(p ? p.y * H() : c.y);
+    st.tx = st.ty = null; st.vx = st.vy = 0;
   }
-  window.addEventListener("resize", aplicarPos);
+  window.addEventListener("resize", () => { if (montado) aplicarPos(); });
 
-  function habilitarArrastre(btn, w) {
-    let timer = null, arrastrando = false, ini = null, offset = null, recien = false;
-    btn.addEventListener("contextmenu", (e) => e.preventDefault());   // sin menú del toque largo
-    btn.addEventListener("pointerdown", (e) => {
-      if (e.button) return;   // solo botón principal / dedo
-      ini = { x: e.clientX, y: e.clientY };
-      const r = w.getBoundingClientRect();
-      offset = { x: e.clientX - r.left, y: e.clientY - r.top };
-      clearTimeout(timer);
-      timer = setTimeout(() => {   // toque largo → modo arrastre
-        arrastrando = true;
-        w.classList.add("g-arrastrando");
-        ocultarBurbuja();
-        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-        navigator.vibrate?.(15);
+  // ---------- Tocar (abre el panel) y mantener presionado (arrastrar) ----------
+  let pulsando = null, timerLargo = null;
+  function habilitarToques() {
+    gota.addEventListener("contextmenu", (e) => e.preventDefault());   // sin menú del toque largo
+    gota.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      pulsando = { x: e.clientX, y: e.clientY, offX: e.clientX - st.x, offY: e.clientY - st.y };
+      try { gota.setPointerCapture(e.pointerId); } catch (_) {}
+      clearTimeout(timerLargo);
+      timerLargo = setTimeout(() => {
+        if (!pulsando) return;
+        st.arrastre = true; st.tx = st.ty = null; st.liftT = 1; st.px = st.x; st.py = st.y;
+        gota.classList.add("arrastrando"); ocultarBurbuja();
+        try { navigator.vibrate?.(12); } catch (_) {}
       }, ESPERA_MS);
     });
-    btn.addEventListener("pointermove", (e) => {
-      if (!ini) return;
-      if (!arrastrando) {
-        // Si el dedo se corrió antes del toque largo, no era para mover
-        if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 10) { clearTimeout(timer); ini = null; }
+    gota.addEventListener("pointermove", (e) => {
+      if (!pulsando) return;
+      if (!st.arrastre) {
+        // Si el dedo se corrió antes del toque largo, no era para moverla
+        if (Math.hypot(e.clientX - pulsando.x, e.clientY - pulsando.y) > 10) { clearTimeout(timerLargo); pulsando = null; }
         return;
       }
-      e.preventDefault();
-      ponerEn(w, acotar(e.clientX - offset.x, innerWidth), acotar(e.clientY - offset.y, innerHeight));
+      st.px = clampX(e.clientX - pulsando.offX); st.py = clampY(e.clientY - pulsando.offY);
     });
-    const soltar = () => {
-      clearTimeout(timer);
-      if (arrastrando) {
-        const r = w.getBoundingClientRect();
-        guardarPos({ x: (r.left + TAM / 2) / innerWidth, y: (r.top + TAM / 2) / innerHeight });
-        w.classList.remove("g-arrastrando");
-        recien = true; setTimeout(() => (recien = false), 350);   // que soltarla no abra el panel
+    const soltar = (e) => {
+      clearTimeout(timerLargo);
+      if (st.arrastre) {
+        st.arrastre = false; st.liftT = 0; gota.classList.remove("arrastrando");
+        st.pv = reducido ? 0 : 1.8;   // se aplasta un instante al apoyarse
+        onda(st.x, st.y, 1);
+        imanar();
+        guardarPos({ x: st.tx / W(), y: st.ty / H() });
+      } else if (pulsando && e.type === "pointerup") {
+        tocar();
       }
-      arrastrando = false; ini = null;
+      pulsando = null;
     };
-    btn.addEventListener("pointerup", soltar);
-    btn.addEventListener("pointercancel", soltar);
-    btn.addEventListener("click", (e) => {
-      if (recien) { e.preventDefault(); return; }
-      abrirPanel();
+    gota.addEventListener("pointerup", soltar);
+    gota.addEventListener("pointercancel", soltar);
+    gota.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tocar(); }
     });
   }
+  function tocar() {
+    st.eje = Math.random() * Math.PI; st.sv = reducido ? 0 : 2;
+    onda(st.x, st.y, .45);
+    abrirPanel();
+  }
+  // Bordes magnéticos: cerca de un costado (o lanzada rápido) se pega al borde
+  function imanar() {
+    let tx = clampX(st.x);
+    if (Math.abs(st.vx) > 900) tx = st.vx > 0 ? W() - R - MARGEN : R + MARGEN;
+    else if (st.x - R < IMAN) tx = R + MARGEN;
+    else if (W() - (st.x + R) < IMAN) tx = W() - R - MARGEN;
+    st.tx = tx; st.ty = clampY(st.y);
+  }
 
-  // Se oculta mientras se carga una observación (ahí abajo está el botón Guardar)
+  // ---------- Expresión ----------
+  const ESTADOS = ["tranquila", "feliz", "preocupada", "pensando", "dormida"];
+  let estado = "tranquila", expresionBase = "tranquila", ultimaActividad = 0, campanaAntes = null, tic = 0;
+  function setEstado(e) {
+    if (!gota || e === estado) return;
+    estado = e;
+    gota.classList.add("parpadeo");
+    setTimeout(() => {
+      if (!gota) return;
+      ESTADOS.forEach((x) => gota.classList.remove("e-" + x));
+      gota.classList.add("e-" + estado);
+      gota.classList.remove("parpadeo");
+      if (estado === "feliz") { bote(); onda(st.x, st.y, .6); }
+    }, 130);
+  }
+  function ponerAnimo(mood) {
+    expresionBase = EXPRESION[mood] || "tranquila";
+    if (estado !== "dormida") setEstado(expresionBase);
+  }
+  function parpadear(doble) {
+    if (!gota || estado === "dormida" || gota.classList.contains("sorpresa")) return;
+    gota.classList.add("parpadeo");
+    setTimeout(() => {
+      gota?.classList.remove("parpadeo");
+      if (doble) setTimeout(() => parpadear(false), 150);
+    }, 120);
+  }
+  function programarParpadeo() {
+    clearTimeout(timerParpadeo);
+    timerParpadeo = setTimeout(() => { parpadear(Math.random() < .22); programarParpadeo(); }, 2400 + Math.random() * 3800);
+  }
+  function bote() { st.eje = -Math.PI / 2; st.sv = reducido ? 0 : 2.6; }
+  function actividad() {
+    ultimaActividad = performance.now();
+    if (estado === "dormida") despertar();
+  }
+  function despertar() {
+    gota?.classList.add("sorpresa");
+    setTimeout(() => { gota?.classList.remove("sorpresa"); setEstado(expresionBase); }, 420);
+  }
+  // Pulso de vida, una vez por segundo: se duerme si no la usás, festeja, se preocupa,
+  // y mira hacia la campanita cuando llega una notificación nueva
+  function vida() {
+    if (!gota || st.arrastre) return;
+    tic++;
+    if (estado !== "dormida" && !$("#modal-root .modal") && performance.now() - ultimaActividad > DORMIR_MS) setEstado("dormida");
+    if (estado === "feliz" && tic % 3 === 0) bote();
+    if (estado === "preocupada" && tic % 6 === 0 && !reducido) { st.eje = 0; st.sv = 1.1; }
+    const nb = (state.notifs || []).filter((n) => !n.leida).length;
+    if (campanaAntes != null && nb > campanaAntes && estado !== "dormida") mirarCampana();
+    campanaAntes = nb;
+  }
+
+  // ---------- Mirada: sigue el dedo (o el mouse) ----------
+  function mirarHacia(cx, cy, fuerte) {
+    const dx = cx - st.x, dy = cy - st.y, d = Math.hypot(dx, dy) || 1, m = Math.min(3.6, d / (fuerte ? 12 : 28));
+    st.mirTX = dx / d * m; st.mirTY = dy / d * m * .85; st.ultimoMirar = performance.now();
+  }
+  function mirarCampana() {
+    const b = document.getElementById("btn-notif");
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    mirarHacia(r.left + r.width / 2, r.top + r.height / 2, true);
+  }
+  function alPuntero(e) {
+    if (!montado || st.arrastre) return;
+    if (e.type === "pointerdown") actividad();
+    if (estado !== "dormida") mirarHacia(e.clientX, e.clientY);
+  }
+
+  // ---------- Ondas en el agua ----------
+  function onda(x, y, f = 1) {
+    if (reducido || !ondas) return;
+    for (let i = 0; i < 2; i++) {
+      const o = document.createElement("div");
+      o.className = "gota-onda";
+      o.style.left = x + "px"; o.style.top = y + "px";
+      o.style.setProperty("--f", f);
+      o.style.animationDelay = i * 130 + "ms";
+      ondas.appendChild(o);
+      o.addEventListener("animationend", () => o.remove());
+    }
+  }
+
+  // ---------- Gotita satélite: los avisos urgentes que todavía no marcaste como leídos ----------
+  const sat = { n: 0, vis: false, x: 0, y: 0, vx: 0, vy: 0, r: 0, tween: null, pulso: 0 };
+  const radioSat = () => (sat.n > 9 ? 10.5 : 9);
+  // Sale por arriba, del lado con más espacio (o por abajo si Gota está pegada arriba)
+  const anguloSat = () => { const a = st.x > W() / 2 ? -2.25 : -.9; return st.y < 90 ? -a : a; };
+  function emerger() { sat.vis = true; sat.tween = { tipo: "sale", t0: performance.now(), dur: 560 }; }
+  function fundir() {
+    if (!sat.vis || (sat.tween && sat.tween.tipo === "entra")) return;
+    sat.tween = { tipo: "entra", t0: performance.now(), dur: 480, d0: Math.hypot(sat.x - st.x, sat.y - st.y) };
+  }
+  function actualizarSatelite(n) {
+    if (n > 0) {
+      const antes = sat.n;
+      sat.n = n;
+      if (!sat.vis || (sat.tween && sat.tween.tipo === "entra")) emerger();
+      else if (n !== antes) { sat.pulso = performance.now(); st.eje = anguloSat(); st.sv = reducido ? 0 : 1.2; }
+    } else fundir();
+  }
+  // Puente líquido entre dos círculos (técnica de "metaballs")
+  function puente(r1, r2, c1, c2, v = .5, handle = 2.4) {
+    const d = Math.hypot(c2[0] - c1[0], c2[1] - c1[1]);
+    if (!r1 || !r2 || d > r1 + r2 * 2.5 || d <= Math.abs(r1 - r2)) return "";
+    let u1 = 0, u2 = 0;
+    if (d < r1 + r2) {
+      u1 = Math.acos((r1 * r1 + d * d - r2 * r2) / (2 * r1 * d));
+      u2 = Math.acos((r2 * r2 + d * d - r1 * r1) / (2 * r2 * d));
+    }
+    const ac = Math.atan2(c2[1] - c1[1], c2[0] - c1[0]), maxS = Math.acos((r1 - r2) / d);
+    const a1 = ac + u1 + (maxS - u1) * v, a2 = ac - u1 - (maxS - u1) * v;
+    const a3 = ac + Math.PI - u2 - (Math.PI - u2 - maxS) * v, a4 = ac - Math.PI + u2 + (Math.PI - u2 - maxS) * v;
+    const p = (c, a, r) => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+    const p1 = p(c1, a1, r1), p2 = p(c1, a2, r1), p3 = p(c2, a3, r2), p4 = p(c2, a4, r2);
+    const d2 = Math.min(v * handle, Math.hypot(p1[0] - p3[0], p1[1] - p3[1]) / (r1 + r2)) * Math.min(1, d * 2 / (r1 + r2));
+    const h1 = p(p1, a1 - Math.PI / 2, r1 * d2), h2 = p(p2, a2 + Math.PI / 2, r1 * d2);
+    const h3 = p(p3, a3 + Math.PI / 2, r2 * d2), h4 = p(p4, a4 - Math.PI / 2, r2 * d2);
+    const f = (q) => q[0].toFixed(2) + " " + q[1].toFixed(2);
+    return `M${f(p1)} C${f(h1)} ${f(h3)} ${f(p3)} L${f(p4)} C${f(h4)} ${f(h2)} ${f(p2)} Z`;
+  }
+  const easeOutBack = (k) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  function pasoSatelite(t, dt) {
+    if (!sat.vis) {
+      satGota.setAttribute("r", 0); satCuello.setAttribute("d", ""); satNum.textContent = ""; satBrillo.setAttribute("rx", 0);
+      return;
+    }
+    const a = anguloSat(), r2 = radioSat(), dReposo = R + r2 + 1.5;
+    if (sat.tween) {
+      const k = Math.min(1, (t - sat.tween.t0) / sat.tween.dur);
+      let d, r;
+      if (sat.tween.tipo === "sale") { const e = easeOutBack(k); d = dReposo * e; r = 3 + (r2 - 3) * Math.min(1, e); }
+      else { const e = k * k * k; d = sat.tween.d0 * (1 - e); r = r2 * (1 - .8 * e); }
+      sat.x = st.x + Math.cos(a) * d; sat.y = st.y + Math.sin(a) * d; sat.vx = sat.vy = 0; sat.r = r;
+      if (k >= 1) {
+        if (sat.tween.tipo === "entra") {   // se fundió dentro de Gota
+          sat.vis = false; sat.n = 0;
+          st.eje = a; st.sv = reducido ? 0 : 1.6; onda(st.x, st.y, .5);
+        }
+        sat.tween = null;
+      }
+    } else {
+      // Sigue a Gota con un poquito de retraso: el puente se estira cuando la movés
+      const tx = st.x + Math.cos(a) * dReposo, ty = st.y + Math.sin(a) * dReposo;
+      const k = 150, c = reducido ? 2 * Math.sqrt(150) : 13;
+      sat.vx += (k * (tx - sat.x) - c * sat.vx) * dt; sat.vy += (k * (ty - sat.y) - c * sat.vy) * dt;
+      sat.x += sat.vx * dt; sat.y += sat.vy * dt;
+      const dx = sat.x - st.x, dy = sat.y - st.y, dd = Math.hypot(dx, dy), max = R + r2 * 2.2;
+      if (dd > max) { sat.x = st.x + dx / dd * max; sat.y = st.y + dy / dd * max; }
+      let r = r2;
+      if (sat.pulso) { const k2 = (t - sat.pulso) / 380; if (k2 < 1) r = r2 * (1 + .28 * Math.sin(k2 * Math.PI)); else sat.pulso = 0; }
+      sat.r = r;
+    }
+    satGota.setAttribute("cx", sat.x); satGota.setAttribute("cy", sat.y); satGota.setAttribute("r", Math.max(0, sat.r));
+    satHueco.setAttribute("cx", st.x); satHueco.setAttribute("cy", st.y);
+    satCuello.setAttribute("d", puente(R, sat.r, [st.x, st.y], [sat.x, sat.y]));
+    satBrillo.setAttribute("cx", sat.x - sat.r * .32); satBrillo.setAttribute("cy", sat.y - sat.r * .45);
+    satBrillo.setAttribute("rx", sat.r * .4); satBrillo.setAttribute("ry", sat.r * .2);
+    satNum.setAttribute("x", sat.x); satNum.setAttribute("y", sat.y + .5);
+    satNum.textContent = sat.r > 6.5 && Math.hypot(sat.x - st.x, sat.y - st.y) > R ? (sat.n > 9 ? "9+" : sat.n) : "";
+  }
+
+  // ---------- Bucle de animación ----------
+  let tPrev = 0;
+  function frame(t) {
+    if (!montado) return;
+    const dt = Math.min(.033, Math.max(.001, (t - tPrev) / 1000)); tPrev = t;
+
+    // Posición
+    if (st.arrastre) {
+      const ix = (st.px - st.x) / dt, iy = (st.py - st.y) / dt;
+      st.vx += (ix - st.vx) * .35; st.vy += (iy - st.vy) * .35;
+      st.x = st.px; st.y = st.py;
+    } else if (st.tx != null) {
+      const k = 170, c = reducido ? 2 * Math.sqrt(170) : 2 * Math.sqrt(170) * .62;
+      st.vx += (k * (st.tx - st.x) - c * st.vx) * dt; st.vy += (k * (st.ty - st.y) - c * st.vy) * dt;
+      st.x += st.vx * dt; st.y += st.vy * dt;
+      if (Math.hypot(st.tx - st.x, st.ty - st.y) < .3 && Math.hypot(st.vx, st.vy) < 8) {
+        st.x = st.tx; st.y = st.ty; st.vx = st.vy = 0; st.tx = st.ty = null;
+      }
+    } else { st.vx *= .8; st.vy *= .8; }
+
+    // Deformación tipo mercurio: se estira con la velocidad y rebota al frenar
+    const vel = Math.hypot(st.vx, st.vy);
+    if (!reducido) {
+      if (st.arrastre || st.tx != null) {
+        if (vel > 30) st.eje = Math.atan2(st.vy, st.vx);
+        st.s += (Math.min(.42, vel * .00045) - st.s) * .3; st.sv = 0;
+      } else {
+        st.sv += (-300 * st.s - 7 * st.sv) * dt; st.s += st.sv * dt;
+      }
+      st.s = Math.max(-.3, Math.min(.45, st.s));
+      st.pv += (-260 * st.p - 9 * st.pv) * dt; st.p += st.pv * dt;
+    } else { st.s = 0; st.p = 0; }
+    st.lift += (st.liftT - st.lift) * .18;
+
+    const u = 1 + st.lift * .07 + st.p * .06;
+    const def = `rotate(${st.eje}rad) scale(${(1 + st.s) * u}, ${u / (1 + st.s)}) rotate(${-st.eje}rad)`;
+    gota.style.transform = `translate(${st.x - R}px, ${st.y - R}px)`;
+    cuerpo.style.transform = def;
+    sombra.style.transform = `translate(${st.x - R + 3 + st.lift * 7}px, ${st.y - R + 5 + st.lift * 13}px) ${def} scale(${1 + st.lift * .22})`;
+    sombra.style.opacity = 1 - st.lift * .45;
+
+    // Mirada
+    if (estado === "dormida") { st.mirTX = 0; st.mirTY = 1; }
+    else if (estado === "pensando") { st.mirTX = 3 + Math.sin(t / 900) * 1.1; st.mirTY = -3.2 + Math.cos(t / 1300) * .6; }
+    else if (st.arrastre && vel > 60) { st.mirTX = st.vx / vel * 3; st.mirTY = st.vy / vel * 2.6; }
+    else if (t - st.ultimoMirar > 2600) {   // vuelve al frente, con algún vistazo de vez en cuando
+      if (t > st.proxVistazo) {
+        st.vistazo = [(Math.random() * 2 - 1) * 2.6, (Math.random() * 2 - 1.3) * 1.8];
+        st.proxVistazo = t + 3800 + Math.random() * 4200; st.finVistazo = t + 900;
+      }
+      [st.mirTX, st.mirTY] = t < st.finVistazo ? st.vistazo : [0, 0];
+    }
+    st.mirX += (st.mirTX - st.mirX) * .16; st.mirY += (st.mirTY - st.mirY) * .16;
+    ojosEl.style.transform = `translate(${st.mirX}px, ${st.mirY}px)`;
+
+    pasoSatelite(t, dt);
+    raf = requestAnimationFrame(frame);
+  }
+
+  // ---------- Visibilidad: se oculta mientras se carga una observación (ahí abajo está Guardar) ----------
   function visibilidad() {
-    const w = document.getElementById("gota");
-    if (!w) return;
+    if (!capa) return;
     const oculto = ["nueva-obs", "pre-nueva-obs"].includes(state.route) || $("#screen-app")?.classList.contains("hidden");
-    w.classList.toggle("hidden", !!oculto);
+    capa.classList.toggle("hidden", !!oculto);
     document.body.classList.toggle("con-gota", !oculto);
   }
 
-  function pintarBoton() {
-    if (!ultimo) return;
-    $("#gota-cara").innerHTML = avatarGota(ultimo.mood, 64);
-    const b = $("#gota-badge");
-    const n = nuevosDe(ultimo).length;   // solo avisos urgentes que todavía no marcaste como leídos
-    if (n) { b.textContent = n; b.classList.remove("hidden"); }
-    else b.classList.add("hidden");
+  // Ánimo según las reglas + gotita con los avisos urgentes sin leer
+  function actualizarGota() {
+    if (!ultimo || !gota) return;
+    ponerAnimo(ultimo.mood);
+    actualizarSatelite(nuevosDe(ultimo).length);
   }
 
+  // ---------- Burbuja de saludo ----------
   function mostrarBurbuja(html) {
-    const w = document.getElementById("gota");
-    if (!w || w.classList.contains("hidden")) return;
+    if (!bur || capa.classList.contains("hidden")) return;
     $("#gota-burbuja-txt").innerHTML = html;
-    $("#gota-burbuja").classList.remove("hidden");
+    const bw = bur.offsetWidth, bh = bur.offsetHeight;
+    let left = st.x > W() / 2 ? st.x + R - bw : st.x - R;
+    left = Math.max(12, Math.min(W() - 12 - bw, left));
+    let top = st.y - R - 12 - bh;
+    if (top < 12) top = st.y + R + 14;
+    bur.style.left = left + "px"; bur.style.top = top + "px";
+    bur.style.transformOrigin = (st.x > W() / 2 ? "100% " : "0% ") + (top < st.y ? "100%" : "0%");
+    bur.classList.add("visible");
     clearTimeout(timerBurbuja);
     timerBurbuja = setTimeout(ocultarBurbuja, 12000);
   }
-  function ocultarBurbuja() { $("#gota-burbuja")?.classList.add("hidden"); }
+  function ocultarBurbuja() { bur?.classList.remove("visible"); }
 
+  // ---------- Panel ----------
   function htmlCard(c, vistos) {
     const nuevo = c.prio === 1 && vistos && !vistos.has(claveCard(c));
     const chips = (c.alumnos || []).slice(0, MAX_CHIPS).map((a) =>
@@ -618,7 +867,7 @@
         ${esc(a.nombre)}${a.extra ? ` <span>${esc(a.extra)}</span>` : ""}</button>`).join("");
     const mas = (c.alumnos || []).length > MAX_CHIPS ? `<span class="small muted">+${c.alumnos.length - MAX_CHIPS} más</span>` : "";
     return `<div class="gota-card p${c.prio}">
-      <div class="gota-card-tit">${c.icono} ${esc(c.titulo)}${nuevo ? ` <span class="gota-nuevo">Nuevo</span>` : ""}</div>
+      <div class="gota-card-tit">${esc(c.titulo)}${nuevo ? ` <span class="gota-nuevo">Nuevo</span>` : ""}</div>
       <div class="gota-card-txt">${c.texto}</div>
       ${chips || mas ? `<div class="gota-chips">${chips}${mas}</div>` : ""}
       ${c.accion ? `<div style="margin-top:8px"><button class="btn agua sm" data-route="${c.accion.route}">${esc(c.accion.label)} →</button></div>` : ""}
@@ -628,25 +877,28 @@
   function pintarPanel(res) {
     const vistos = leerVistos();
     const hayNuevos = res && nuevosDe(res).length > 0;
+    const mood = res ? res.mood : "pensando";
     abrirModal(`<div class="gota-panel">
-      <div class="gota-head">${avatarGota(res ? res.mood : "pensando", 64)}
-        <div><h3 style="margin:0">Gota</h3><div class="small muted">${FRASE_MOOD[res ? res.mood : "pensando"]}</div></div></div>
+      <div class="gota-head">${esferaHTML(mood)}
+        <div><h3 style="margin:0">Gota</h3><div class="small muted">${FRASE_MOOD[mood]}</div></div></div>
       ${res ? (res.cards.length ? res.cards.map((c) => htmlCard(c, vistos)).join("") : `<p class="muted">No tengo avisos por ahora.</p>`)
             : `<p class="muted">Un segundito…</p>`}
-      ${res ? `<p class="small muted" style="margin:4px 0 0">👆 Tip: mantené presionada a Gota para moverla a donde te quede más cómoda.
-        ${leerPos() ? `<button class="btn ghost sm" id="gota-reubicar" style="margin-left:4px">📍 Volver a su lugar</button>` : ""}</p>` : ""}
+      ${res ? `<p class="small muted" style="margin:4px 0 0">Tip: mantené presionada a Gota para moverla a donde te quede más cómoda.
+        ${leerPos() ? `<button class="btn ghost sm" id="gota-reubicar" style="margin-left:4px">Volver a su lugar</button>` : ""}</p>` : ""}
       <div class="modal-actions">
         ${hayNuevos ? `<button class="btn ghost" id="gota-leido">✓ Marcar como leído</button>` : ""}
         <button class="btn primary" id="gota-cerrar">Cerrar</button>
       </div>
     </div>`);
+    $("#modal-root .modal")?.classList.add("modal-gota");
     $("#gota-cerrar").addEventListener("click", cerrarModal);
     $("#gota-leido")?.addEventListener("click", () => {
-      marcarLeido(); pintarBoton(); pintarPanel(ultimo);
+      marcarLeido(); actualizarGota(); pintarPanel(ultimo);
       toast("Listo: avisos marcados como leídos ✓", "ok");
     });
     $("#gota-reubicar")?.addEventListener("click", () => {
-      guardarPos(null); aplicarPos(); cerrarModal(); toast("Gota volvió a su lugar", "ok");
+      guardarPos(null); const c = casa(); st.tx = c.x; st.ty = c.y;
+      cerrarModal(); toast("Gota volvió a su lugar", "ok");
     });
     const root = $("#modal-root");
     root.querySelectorAll(".gota-chip").forEach((b) => b.addEventListener("click", () => {
@@ -662,21 +914,24 @@
 
   async function abrirPanel() {
     ocultarBurbuja();
-    pintarPanel(null);   // "pensando" mientras busca los datos
+    actividad();
+    setEstado("pensando");   // piensa mientras busca los datos
+    pintarPanel(null);
     try {
       await cargarNotificaciones();
       ultimo = await calcular();
-      pintarBoton();
+      actualizarGota();
       pintarPanel(ultimo);
     } catch (e) {
       console.error(e);
+      setEstado(expresionBase);
       cerrarModal(); toast("Gota no pudo leer los datos: " + (e.message || e), "err");
     }
   }
 
   async function refrescar() {
     if (!montado || !state.profile) return;
-    try { ultimo = await calcular(); pintarBoton(); } catch (e) { console.error(e); }
+    try { ultimo = await calcular(); actualizarGota(); } catch (e) { console.error(e); }
   }
 
   // ---------- Arranque (lo llama app.js al entrar) ----------
@@ -685,7 +940,7 @@
     if (rol !== "coordinador" && rol !== "admin") { detener(); return; }
     montar(); visibilidad();
     try { ultimo = await calcular(); } catch (e) { console.error(e); return; }
-    pintarBoton();
+    actualizarGota();
     if (opts.saludar !== false && !saludoHecho) {
       saludoHecho = true;
       setTimeout(() => mostrarBurbuja(ultimo.saludo), opts.demora ?? 1500);
@@ -693,10 +948,18 @@
   }
 
   function detener() {
-    clearInterval(timerRefresco); clearTimeout(timerBurbuja);
-    document.getElementById("gota")?.remove();
+    cancelAnimationFrame(raf);
+    [timerRefresco, timerVida].forEach(clearInterval);
+    [timerBurbuja, timerParpadeo, timerLargo].forEach(clearTimeout);
+    document.removeEventListener("pointermove", alPuntero);
+    document.removeEventListener("pointerdown", alPuntero);
+    document.removeEventListener("keydown", actividad);
+    capa?.remove();
+    capa = gota = bur = null;
     document.body.classList.remove("con-gota");
     montado = false; saludoHecho = false; ultimo = null;
+    Object.assign(sat, { n: 0, vis: false, tween: null, pulso: 0 });
+    estado = "tranquila"; expresionBase = "tranquila"; campanaAntes = null;
   }
 
   // Cada cambio de pantalla actualiza si Gota se ve o no
@@ -705,7 +968,7 @@
     window.navegar = function (...args) { const r = navOriginal.apply(this, args); visibilidad(); return r; };
   }
 
-  window.Gota = { iniciar, detener, abrir: abrirPanel, refrescar, avatar: avatarGota, _calcular: calcular };
+  window.Gota = { iniciar, detener, abrir: abrirPanel, refrescar, avatar: esferaHTML, _calcular: calcular };
 
   // Si la app ya estaba adentro cuando cargó este archivo, arrancamos sin saludo
   if (state?.profile && !$("#screen-app")?.classList.contains("hidden")) iniciar({ saludar: false });
