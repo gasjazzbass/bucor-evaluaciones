@@ -892,8 +892,11 @@
     </div>`);
     $("#modal-root .modal")?.classList.add("modal-gota");
     $("#gota-cerrar").addEventListener("click", cerrarModal);
-    $("#gota-leido")?.addEventListener("click", () => {
-      marcarLeido(); actualizarGota(); pintarPanel(ultimo);
+    // Marca como leído sin rearmar el panel (así no salta al principio ni repite la animación)
+    $("#gota-leido")?.addEventListener("click", (e) => {
+      marcarLeido(); actualizarGota();
+      $("#modal-root").querySelectorAll(".gota-nuevo").forEach((x) => x.remove());
+      e.currentTarget.remove();
       toast("Listo: avisos marcados como leídos ✓", "ok");
     });
     $("#gota-reubicar")?.addEventListener("click", () => {

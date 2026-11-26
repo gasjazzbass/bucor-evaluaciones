@@ -410,8 +410,11 @@ body.con-gota .wrap{padding-bottom:96px}   /* que Gota no tape lo último de la 
 .gota-x{position:absolute; top:4px; right:6px; border:none; background:none; font-size:1.15rem;
   line-height:1; color:var(--gris); cursor:pointer; padding:2px}
 /* Panel de Gota: vidrio esmerilado */
-.modal.modal-gota{background:rgba(250,252,255,.78); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8);
+.modal.modal-gota{background:rgba(250,252,255,.88); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8);
   border:1px solid rgba(255,255,255,.7); box-shadow:0 24px 60px rgba(14,30,53,.25)}
+/* Dos vidrios anidados se anulan en Chrome: para el panel de Gota, el fondo oscuro no lleva su propio esmerilado,
+   así el panel sí desenfoca la app que tiene detrás */
+.modal-bg:has(.modal-gota){-webkit-backdrop-filter:none; backdrop-filter:none}
 .gota-head{display:flex; align-items:center; gap:14px; margin-bottom:14px}
 .gota-esfera{position:relative; width:52px; height:52px; flex:none}
 .gota-card{background:rgba(255,255,255,.66); border:1px solid rgba(255,255,255,.85); border-radius:14px;
