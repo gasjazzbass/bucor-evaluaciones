@@ -889,6 +889,123 @@
   }
   function ocultarBurbuja() { bur?.classList.remove("visible"); }
 
+  // ---------- Preguntale a Gota: preguntas y respuestas sobre la app (lista en gota-faq.js) ----------
+  const FAQ = window.GOTA_FAQ || [];
+  const VACIAS = new Set(("el la los las un una unos unas de del al a en y o u que como me mi mis te tu tus se lo le les " +
+    "por para con sin es son hay donde cuando cual cuales quien hago puedo tengo hacer ver veo esta este esto eso ese " +
+    "su sus ya no si mas muy algo alguna alguno favor gota hola").split(" "));
+  const normalizar = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]+/g, " ").trim();
+  const palabrasDe = (s) => normalizar(s).split(/\s+/).filter((w) => w && !VACIAS.has(w));
+  // Dos palabras "se parecen" si son iguales o comparten la raíz (cargo/cargar, video/videos, observo/observación)
+  const parecido = (a, b) => {
+    if (a === b) return true;
+    const n = Math.min(a.length, b.length);
+    if (n < 4) return false;
+    const k = Math.max(4, n - 2);
+    return a.slice(0, k) === b.slice(0, k);
+  };
+  function buscarFAQ(texto) {
+    const q = palabrasDe(texto);
+    if (!q.length) return [];
+    const tiene = (w) => q.some((t) => parecido(t, w));
+    return FAQ.map((f, i) => {
+      let puntos = 0;
+      (f.claves || []).forEach((c) => {   // una frase clave suma si están todas sus palabras
+        const ws = palabrasDe(c);
+        if (ws.length && ws.every(tiene)) puntos += 1 + ws.length;
+      });
+      palabrasDe(f.pregunta).forEach((w) => { if (tiene(w)) puntos += 1; });
+      return { i, puntos };
+    }).filter((r) => r.puntos > 0).sort((a, b) => b.puntos - a.puntos);
+  }
+
+  let ultimaPregunta = "";
+  function htmlFAQ() {
+    const frecuentes = FAQ.map((f, i) => ({ f, i })).filter((x) => x.f.frecuente);
+    return `<div class="gota-faq" id="gota-faq">
+      <div class="gota-faq-tit">Preguntale a Gota</div>
+      <form class="gota-faq-form" id="gota-faq-form" autocomplete="off">
+        <input id="gota-faq-q" type="text" maxlength="200" placeholder="Ej: ¿cómo subo el video inicial?" aria-label="Escribí tu pregunta">
+        <button class="btn primary sm" type="submit">Preguntar</button>
+      </form>
+      <div id="gota-faq-resp" aria-live="polite"></div>
+      <div class="gota-chips gota-faq-frec">${frecuentes.map(({ f, i }) =>
+        `<button type="button" class="gota-chip" data-faq="${i}">${esc(f.pregunta)}</button>`).join("")}</div>
+    </div>`;
+  }
+  function respuestaHTML(i) {
+    const f = FAQ[i], a = f.accion;
+    const conBoton = a && (!a.roles || a.roles.includes(state.profile?.rol));
+    return `<div class="gota-faq-r">
+      <div class="gota-faq-p">${esc(f.pregunta)}</div>
+      <div class="gota-faq-a">${f.respuesta}</div>
+      ${conBoton ? `<button type="button" class="btn agua sm" data-faq-ir="${i}" style="margin-top:8px">${esc(a.label)} →</button>` : ""}
+    </div>`;
+  }
+  const sinRespuestaHTML = () => `<div class="gota-faq-r"><div class="gota-faq-a">
+    Todavía no sé responder eso. ${state.profile?.rol === "admin"
+      ? "La pregunta quedó registrada en la solapa <b>Admin.</b>"
+      : "Le pasé tu pregunta al administrador para sumarla a mis respuestas. Si es urgente, escribile desde <b>💬 Mensajes</b> en la ficha del alumno."}
+  </div></div>`;
+  function mostrarRespuesta(html) {
+    const c = $("#gota-faq-resp");
+    if (!c) return;
+    c.innerHTML = html;
+    cablearFAQ(c);
+    c.scrollIntoView({ behavior: reducido ? "auto" : "smooth", block: "nearest" });
+  }
+  // Responde directo si está segura; si duda, sugiere las más parecidas; si no sabe, lo registra
+  function responder(texto) {
+    const r = buscarFAQ(texto), top = r[0], segundo = r[1]?.puntos || 0;
+    const segura = top && (
+      (top.puntos >= 4 && top.puntos >= segundo * 1.3) ||   // coincide bien y le gana a las demás
+      (top.puntos >= 3 && top.puntos >= segundo * 2) ||     // coincide menos, pero le saca mucha ventaja
+      (top.puntos >= 2 && !segundo));                      // es la única posible
+    if (segura) return mostrarRespuesta(respuestaHTML(top.i));
+    if (top && top.puntos >= 2) {
+      return mostrarRespuesta(`<div class="gota-faq-r">
+        <div class="gota-faq-a">¿Quisiste preguntar alguna de estas?</div>
+        <div class="gota-chips">${r.slice(0, 3).map((x) =>
+          `<button type="button" class="gota-chip" data-faq="${x.i}">${esc(FAQ[x.i].pregunta)}</button>`).join("")}</div>
+        <button type="button" class="gota-faq-ninguna" data-faq-ninguna>Ninguna de estas</button>
+      </div>`);
+    }
+    registrarPregunta(texto);
+    mostrarRespuesta(sinRespuestaHTML());
+  }
+  // Guarda la pregunta que Gota no supo contestar (el admin la ve en la solapa Admin.)
+  function registrarPregunta(texto) {
+    const t = String(texto || "").trim().slice(0, 500);
+    if (!t || !state.profile) return;
+    supa.from("gota_preguntas").insert({ usuario_id: state.profile.id, pregunta: t })
+      .then(({ error }) => { if (error) console.warn("Gota: no se pudo registrar la pregunta:", error.message); });
+  }
+  // "Llevame ahí": va a la solapa indicada y, si corresponde, toca el botón al llegar
+  async function llevarA(a) {
+    cerrarModal();
+    if (a.route) navegar(a.route);
+    if (!a.click) return;
+    for (let k = 0; k < 40; k++) {
+      const el = document.querySelector(a.click);
+      if (el) { el.click(); return; }
+      await new Promise((res) => setTimeout(res, 75));
+    }
+  }
+  function cablearFAQ(cont) {
+    if (!cont) return;
+    cont.querySelectorAll("[data-faq]").forEach((b) => b.addEventListener("click", () => {
+      const i = Number(b.dataset.faq);
+      const q = $("#gota-faq-q"); if (q) q.value = FAQ[i].pregunta;
+      mostrarRespuesta(respuestaHTML(i));
+    }));
+    cont.querySelectorAll("[data-faq-ir]").forEach((b) => b.addEventListener("click", () => llevarA(FAQ[Number(b.dataset.faqIr)].accion)));
+    cont.querySelectorAll("[data-faq-ninguna]").forEach((b) => b.addEventListener("click", () => {
+      registrarPregunta(ultimaPregunta);
+      mostrarRespuesta(sinRespuestaHTML());
+    }));
+  }
+
   // ---------- Panel ----------
   function htmlCard(c, vistos) {
     const nuevo = c.prio === 1 && vistos && !vistos.has(claveCard(c));
@@ -915,6 +1032,7 @@
             : `<p class="muted">Un segundito…</p>`}
       ${res ? `<p class="small muted" style="margin:4px 0 0">Tip: mantené presionada a Gota para moverla a donde te quede más cómoda.
         ${leerPos() ? `<button class="btn ghost sm" id="gota-reubicar" style="margin-left:4px">Volver a su lugar</button>` : ""}</p>` : ""}
+      ${res ? htmlFAQ() : ""}
       <div class="modal-actions">
         ${hayNuevos ? `<button class="btn ghost" id="gota-leido">✓ Marcar como leído</button>` : ""}
         <button class="btn primary" id="gota-cerrar">Cerrar</button>
@@ -933,8 +1051,15 @@
       guardarPos(null); const c = casa(); st.tx = c.x; st.ty = c.y;
       cerrarModal(); toast("Gota volvió a su lugar", "ok");
     });
+    // Preguntale a Gota
+    $("#gota-faq-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const t = $("#gota-faq-q").value.trim();
+      if (t) { ultimaPregunta = t; responder(t); }
+    });
+    cablearFAQ($("#modal-root .gota-faq-frec"));
     const root = $("#modal-root");
-    root.querySelectorAll(".gota-chip").forEach((b) => b.addEventListener("click", () => {
+    root.querySelectorAll(".gota-chip[data-al], .gota-chip[data-pre]").forEach((b) => b.addEventListener("click", () => {
       cerrarModal();
       const scrollTo = b.dataset.chat ? "chat-box" : null;
       if (b.dataset.pre) navegar("pre-alumno", { preId: Number(b.dataset.pre), scrollTo });

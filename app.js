@@ -1435,6 +1435,7 @@ async function viewConfig(v) {
   const coords = profs.filter((p) => p.rol === "coordinador" || p.rol === "preequipo");
 
   v.innerHTML = `
+    <div id="card-preguntas-gota"></div>
     <div class="card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
         <h3 style="margin:0;flex:1">Trimestres</h3>
@@ -1497,6 +1498,8 @@ async function viewConfig(v) {
         : `<p class="muted">No hay coordinadores todavía. Creálos en Supabase → Authentication → Users.</p>`}
     </div>`;
 
+  pintarPreguntasGota();
+
   v.querySelectorAll("[data-guardar-sede]").forEach((b) => b.addEventListener("click", async () => {
     const id = Number(b.dataset.guardarSede);
     const nombre = $(`[data-sede="${id}"]`).value.trim();
@@ -1541,6 +1544,33 @@ async function viewConfig(v) {
         cerrarModal(); toast("Trimestre eliminado", "ok");
         await cargarContexto(); render();
       });
+  }));
+}
+
+/* ---------- Preguntas a Gota sin respuesta (solapa Admin.) ---------- */
+// Lo que los usuarios le preguntaron a Gota y no supo contestar: sirve para sumar respuestas a gota-faq.js
+async function pintarPreguntasGota() {
+  const cont = document.getElementById("card-preguntas-gota");
+  if (!cont) return;
+  const { data, error } = await supa.from("gota_preguntas")
+    .select("id, pregunta, creado, profiles(nombre)").eq("resuelta", false)
+    .order("creado", { ascending: false }).limit(100);
+  if (error) { cont.innerHTML = ""; return; }   // sin la migración 23 todavía: no se muestra
+  cont.innerHTML = `<div class="card">
+    <h3 style="margin:0 0 4px">Preguntas a Gota sin respuesta (${data.length})</h3>
+    <p class="small muted" style="margin:0 0 10px">Lo que le preguntaron a Gota y no supo contestar. Sirve para sumar respuestas nuevas a su lista.</p>
+    ${data.length ? data.map((p) => `<div class="alumno" style="cursor:default">
+        <div class="info"><b>${esc(p.pregunta)}</b>
+          <div class="small muted">${esc(p.profiles?.nombre || "—")} · ${fmtCuando(p.creado)}</div></div>
+        <button class="btn ghost sm" data-preg-ok="${p.id}">✓ Resuelta</button>
+      </div>`).join("")
+      : `<p class="muted" style="margin:0">No hay preguntas pendientes.</p>`}
+  </div>`;
+  cont.querySelectorAll("[data-preg-ok]").forEach((b) => b.addEventListener("click", async () => {
+    const { error: e } = await supa.from("gota_preguntas").update({ resuelta: true }).eq("id", b.dataset.pregOk);
+    if (e) { toast(e.message, "err"); return; }
+    toast("Pregunta marcada como resuelta", "ok");
+    pintarPreguntasGota();
   }));
 }
 
