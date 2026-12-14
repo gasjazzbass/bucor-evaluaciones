@@ -1,0 +1,10 @@
+{
+  "name": "bucor-evaluaciones",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0"
+  }
+}
