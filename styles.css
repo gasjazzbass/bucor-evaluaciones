@@ -310,6 +310,24 @@ input:focus,select:focus,textarea:focus{outline:none; background:#fff; border-co
 .vslot-botones{display:flex; flex-wrap:wrap; gap:8px}
 .vslot-ok{color:var(--verde); font-weight:600; word-break:break-word}
 .vslot-err{color:var(--rojo)}
+/* Cámara dentro de la app (pantalla completa) */
+.grabador{position:fixed; inset:0; z-index:300; background:#000; color:#fff; display:flex; flex-direction:column;
+  padding:calc(env(safe-area-inset-top, 0px) + 10px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px)}
+.grab-top{display:flex; align-items:center; gap:10px; padding:4px 2px 10px}
+.grab-top b{flex:1}
+.grab-x{width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.16); color:#fff;
+  font-size:1.1rem; cursor:pointer}
+.grab-vista{flex:1; min-height:0; width:100%; object-fit:contain; background:#111; border-radius:14px}
+.grab-msg{text-align:center; font-size:.95rem; line-height:1.45; padding:0 10px}
+.grab-msg:not(:empty){padding:16px 10px}
+.grab-controles{display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding-top:16px}
+.grab-tiempo{font-variant-numeric:tabular-nums; font-weight:600; font-size:1.05rem}
+.grab-hint{justify-self:end; font-size:.8rem; opacity:.7}
+.grab-rec{width:74px; height:74px; border-radius:50%; border:4px solid #fff; background:transparent; position:relative; cursor:pointer}
+.grab-rec::after{content:""; position:absolute; inset:7px; border-radius:50%; background:#ff3b30; transition:all .2s ease}
+.grab-rec.grabando::after{inset:20px; border-radius:6px}
+.grab-acciones{display:flex; gap:10px; justify-content:center; padding-top:16px; flex-wrap:wrap}
+.grab-acciones .btn.ghost{color:#fff; border-color:rgba(255,255,255,.5)}
 .vbar{height:8px; border-radius:999px; background:var(--gris-cl); overflow:hidden}
 .vbar i{display:block; height:100%; background:var(--bucor); transition:width .25s ease}
 .badge.falta-video{background:var(--amarillo-bg); color:#8a5a00; border:1px dashed var(--amarillo)}

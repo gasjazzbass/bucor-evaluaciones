@@ -240,16 +240,23 @@ function mostrarApp() {
     : state.profile.rol === "preequipo" ? "pre-candidatos" : "alumnos";
   // Si se entró tocando un push, vamos directo a lo que avisa (ej. el chat del alumno)
   const desdePush = notifPendiente; notifPendiente = null;
+  // Si Android cerró la página mientras se cargaba una observación (ej: al ir a la cámara o la galería),
+  // volvemos directo a esa observación con lo que ya estaba cargado
+  const borrador = !desdePush ? leerBorradorObs(2 * 3600 * 1000) : null;
   if (desdePush) abrirNotificacion(desdePush, inicio);
+  else if (borrador) {
+    navegar("nueva-obs", { alumnoId: borrador.alumnoId, obsId: borrador.editId || undefined });
+    toast("Recuperamos la observación que estabas cargando", "ok");
+  }
   else navegar(inicio);
   // Notificaciones: genera recordatorios pendientes, carga inicial + refresco cada 60s
   revisarRecordatorios();
   clearInterval(notifTimer);
   notifTimer = setInterval(cargarNotificaciones, 60000);
-  // Saludo de bienvenida (solo una vez por ingreso; no tapa lo que abrió el push)
-  if (!desdePush) mostrarBienvenida();
+  // Saludo de bienvenida (solo una vez por ingreso; no tapa lo que abrió el push ni la observación recuperada)
+  if (!desdePush && !borrador) mostrarBienvenida();
   // Gota, el asistente: saluda cuando termina la bienvenida (~6 s)
-  window.Gota?.iniciar({ saludar: !desdePush, demora: 6800 });
+  window.Gota?.iniciar({ saludar: !desdePush && !borrador, demora: 6800 });
   // Notificaciones push al panel del celular (pide permiso la 1ª vez)
   activarPush();
 }
@@ -1192,6 +1199,114 @@ function modalVerObs(o) {
 /* ============================================================
    VISTA: NUEVA OBSERVACIÓN (carga con cálculo en vivo)
    ============================================================ */
+// ---------- Borrador de la observación en curso ----------
+// Se guarda en el celular a cada cambio. Si Android cierra la página (pasa al abrir la cámara
+// o la galería), al volver se recupera tal cual: ítems, datos de la clase y videos ya subidos.
+const borradorKey = () => "obs-borrador-" + (state.profile?.id || "");
+function leerBorradorObs(vigenciaMs = 24 * 3600 * 1000) {
+  try {
+    const b = JSON.parse(localStorage.getItem(borradorKey()));
+    return b && Date.now() - b.ts < vigenciaMs ? b : null;
+  } catch (_) { return null; }
+}
+function guardarBorradorObs(b) {
+  try { localStorage.setItem(borradorKey(), JSON.stringify({ ...b, ts: Date.now() })); } catch (_) {}
+}
+function borrarBorradorObs() { try { localStorage.removeItem(borradorKey()); } catch (_) {} }
+
+// ---------- Grabar un video sin salir de la app ----------
+// Abrir la app de cámara del celular puede hacer que Android cierre esta página y se pierda la carga.
+// Por eso la cámara se abre acá adentro. Si el celular no lo permite, se usa la cámara del sistema (onFallback).
+async function abrirGrabador({ titulo, onVideo, onFallback }) {
+  const MAX_SEG = 60;
+  const tipos = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const mime = window.MediaRecorder ? tipos.find((t) => MediaRecorder.isTypeSupported?.(t)) : null;
+  const div = document.createElement("div");
+  div.className = "grabador";
+  div.innerHTML = `
+    <div class="grab-top"><b>${esc(titulo)}</b><button type="button" class="grab-x" aria-label="Cerrar la cámara">✕</button></div>
+    <video class="grab-vista" playsinline muted autoplay></video>
+    <div class="grab-msg"></div>
+    <div class="grab-controles">
+      <span class="grab-tiempo">0:00</span>
+      <button type="button" class="grab-rec" aria-label="Empezar a grabar"></button>
+      <span class="grab-hint">10 a 20 seg.</span>
+    </div>
+    <div class="grab-acciones" hidden>
+      <button type="button" class="btn ghost" data-otra>↺ Volver a grabar</button>
+      <button type="button" class="btn primary" data-usar>✓ Usar este video</button>
+    </div>`;
+  document.body.appendChild(div);
+  const vista = div.querySelector(".grab-vista"), msg = div.querySelector(".grab-msg");
+  const btnRec = div.querySelector(".grab-rec"), tiempo = div.querySelector(".grab-tiempo");
+  const controles = div.querySelector(".grab-controles"), acciones = div.querySelector(".grab-acciones");
+  let stream = null, rec = null, partes = [], blob = null, timer = null, url = null;
+
+  const soltarUrl = () => { if (url) { URL.revokeObjectURL(url); url = null; } };
+  const cerrar = () => {
+    clearInterval(timer);
+    try { if (rec && rec.state !== "inactive") { rec.onstop = null; rec.stop(); } } catch (_) {}
+    stream?.getTracks().forEach((t) => t.stop());
+    soltarUrl(); div.remove();
+  };
+  const fallar = (texto) => {
+    controles.hidden = true; acciones.hidden = true;
+    msg.innerHTML = `${esc(texto)}<br><button type="button" class="btn primary sm" data-fb style="margin-top:12px">Usar la cámara del celular</button>`;
+    msg.querySelector("[data-fb]").addEventListener("click", () => { cerrar(); onFallback(); });
+  };
+  div.querySelector(".grab-x").addEventListener("click", cerrar);
+
+  async function encender() {
+    soltarUrl();
+    vista.removeAttribute("src"); vista.controls = false; vista.muted = true;
+    acciones.hidden = true; controles.hidden = false; btnRec.classList.remove("grabando"); tiempo.textContent = "0:00";
+    if (!stream) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    }
+    vista.srcObject = stream;
+    await vista.play().catch(() => {});
+  }
+  if (!mime || !navigator.mediaDevices?.getUserMedia) { fallar("Este celular no permite grabar dentro de la app."); return; }
+  try { await encender(); }
+  catch (e) {
+    fallar(e?.name === "NotAllowedError"
+      ? "No se dio permiso para usar la cámara. Podés habilitarlo en los permisos del navegador para esta página."
+      : "No se pudo abrir la cámara.");
+    return;
+  }
+
+  btnRec.addEventListener("click", () => {
+    if (rec && rec.state === "recording") { rec.stop(); return; }
+    partes = [];
+    try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 }); }
+    catch (_) { fallar("No se pudo empezar a grabar."); return; }
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) partes.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(timer);
+      btnRec.classList.remove("grabando"); btnRec.setAttribute("aria-label", "Empezar a grabar");
+      blob = new Blob(partes, { type: mime.split(";")[0] });
+      url = URL.createObjectURL(blob);
+      vista.srcObject = null; vista.src = url; vista.controls = true; vista.muted = false;
+      controles.hidden = true; acciones.hidden = false;
+    };
+    rec.start(1000);
+    const t0 = Date.now();
+    btnRec.classList.add("grabando"); btnRec.setAttribute("aria-label", "Detener la grabación");
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      tiempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      if (s >= MAX_SEG && rec.state === "recording") rec.stop();
+    }, 250);
+  });
+  acciones.querySelector("[data-otra]").addEventListener("click", () => encender());
+  acciones.querySelector("[data-usar]").addEventListener("click", () => {
+    const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+    const f = new File([blob], `grabacion.${ext}`, { type: blob.type });
+    cerrar(); onVideo(f);
+  });
+}
+
 // Sube un video al almacenamiento mostrando el avance (0 a 1). Devuelve la ruta guardada.
 async function subirVideoConProgreso(path, file, onProgreso) {
   const { data: { session } } = await supa.auth.getSession();
@@ -1253,8 +1368,28 @@ async function viewNuevaObs(v) {
   }
   const fuente = editObs || prev;   // de dónde precargamos los ítems y la info de clase
   const marks = fuente?.items ? { ...fuente.items } : {};
+  // ¿Hay un borrador de esta misma observación? (la página se cerró a mitad de la carga)
+  const borr = leerBorradorObs();
+  const recuperado = borr && borr.alumnoId === id && (borr.editId || null) === editId ? borr : null;
+  if (recuperado) {
+    Object.keys(marks).forEach((k) => delete marks[k]); Object.assign(marks, recuperado.marks || {});
+    Object.entries(recuperado.vids || {}).forEach(([k, s]) => {   // videos que ya habían terminado de subirse
+      if (vids[k] && s?.path) Object.assign(vids[k], { estado: "listo", path: s.path, nombre: s.nombre || "video", pct: 1 });
+    });
+  }
+  let modificado = !!recuperado;   // recién se guarda un borrador cuando se cambió algo
+  function persistir() {
+    if (!modificado || !document.getElementById("obs-fecha")) return;
+    const listos = {};
+    Object.entries(vids).forEach(([k, s]) => { if (s.estado === "listo") listos[k] = { path: s.path, nombre: s.nombre }; });
+    guardarBorradorObs({
+      alumnoId: id, editId, marks, vids: listos,
+      fecha: $("#obs-fecha").value, dia: $("#obs-dia").value, horario: $("#obs-horario").value,
+      instructor: $("#obs-instructor").value, notas: $("#obs-notas").value,
+    });
+  }
   // El cartel de "memoria" solo tiene sentido en un alta nueva precargada
-  const precargado = !editId && !!prev?.items;
+  const precargado = !editId && !!prev?.items && !recuperado;
 
   v.innerHTML = `
     <button class="btn ghost sm no-print" id="btn-cancelar" style="margin-bottom:12px">← Cancelar</button>
@@ -1271,6 +1406,7 @@ async function viewNuevaObs(v) {
       </div>
       <label class="field"><span>Instructor/es</span>
         <input id="obs-instructor" value="${esc(fuente?.instructor || "")}" placeholder="Nombre del instructor a cargo"></label>
+      ${recuperado ? `<p class="small" style="background:var(--verde-bg);color:var(--verde);padding:10px 12px;border-radius:10px">♻️ <b>Recuperamos lo que estabas cargando.</b> Revisá y seguí desde donde quedaste.</p>` : ""}
       ${editId
         ? `<p class="small" style="background:#fff4e8;color:#a85a12;padding:10px 12px;border-radius:10px">✏️ <b>Estás editando una observación ya cargada.</b> Modificá lo que necesites y guardá. El cambio queda registrado y se avisa por notificación.</p>`
         : precargado
@@ -1304,6 +1440,15 @@ async function viewNuevaObs(v) {
           </span>
         </div>`).join("")}
     </div>`).join("");
+
+  // Datos de la clase recuperados del borrador, y autoguardado a cada cambio
+  if (recuperado) {
+    ["fecha", "dia", "horario", "instructor", "notas"].forEach((c) => {
+      if (recuperado[c] != null) $("#obs-" + c).value = recuperado[c];
+    });
+  }
+  ["obs-fecha", "obs-dia", "obs-horario", "obs-instructor", "obs-notas"].forEach((idCampo) =>
+    $("#" + idCampo).addEventListener("input", () => { modificado = true; persistir(); }));
 
   // ---------- Videos dentro de la observación ----------
   let reqActual = [], reqClave = "";
@@ -1343,9 +1488,19 @@ async function viewNuevaObs(v) {
         Podés seguir calificando mientras se sube.</p>
       <div class="vslots">${reqActual.map(htmlSlot).join("")}</div>
     </div>`;
-    box.querySelectorAll("[data-vgrabar]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-cam="${b.dataset.vgrabar}"]`).click()));
-    box.querySelectorAll("[data-vgaleria]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-gal="${b.dataset.vgaleria}"]`).click()));
-    box.querySelectorAll("[data-vcambiar]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-gal="${b.dataset.vcambiar}"]`).click()));
+    // "Grabar ahora": cámara dentro de la app (así Android no cierra la página); si no se puede, la del celular
+    box.querySelectorAll("[data-vgrabar]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.vgrabar;
+      modificado = true; persistir();   // por las dudas, antes de abrir la cámara queda todo guardado
+      abrirGrabador({
+        titulo: SLOTS[k].titulo,
+        onVideo: (f) => subirSlot(k, f),
+        onFallback: () => document.querySelector(`[data-vinput-cam="${k}"]`)?.click(),
+      });
+    }));
+    const abrirGaleria = (k) => { modificado = true; persistir(); box.querySelector(`[data-vinput-gal="${k}"]`).click(); };
+    box.querySelectorAll("[data-vgaleria]").forEach((b) => b.addEventListener("click", () => abrirGaleria(b.dataset.vgaleria)));
+    box.querySelectorAll("[data-vcambiar]").forEach((b) => b.addEventListener("click", () => abrirGaleria(b.dataset.vcambiar)));
     box.querySelectorAll("[data-vreintentar]").forEach((b) => b.addEventListener("click", () => subirSlot(b.dataset.vreintentar, vids[b.dataset.vreintentar].file)));
     box.querySelectorAll("input[type=file]").forEach((inp) => inp.addEventListener("change", () => {
       const f = inp.files[0], k = inp.dataset.vinputCam || inp.dataset.vinputGal;
@@ -1371,6 +1526,7 @@ async function viewNuevaObs(v) {
         refrescarCheck();
       });
       Object.assign(s, { estado: "listo", path, pct: 1 });
+      modificado = true; persistir();   // el video subido queda anotado en el borrador
     } catch (e) {
       Object.assign(s, { estado: "error", msg: `No se pudo subir (${e.message}). Revisá la conexión y reintentá, o guardá sin video y subilo después desde la ficha.` });
     }
@@ -1407,10 +1563,12 @@ async function viewNuevaObs(v) {
       if (reqActual.includes("c1")) toast("🎯 Con este puntaje alcanza el objetivo: sumá los 2 videos de cierre", "ok");
     }
     refrescarCheck();
+    persistir();
   }
   cont.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.key, val = Number(b.dataset.v);
     marks[key] = val;
+    modificado = true;
     cont.querySelectorAll(`.opt[data-key="${key}"]`).forEach((x) =>
       x.classList.toggle("sel", Number(x.dataset.v) === val));
     refrescar();
@@ -1423,7 +1581,7 @@ async function viewNuevaObs(v) {
   });
   refrescar();
 
-  $("#btn-cancelar").addEventListener("click", () => navegar("alumno", { alumnoId: id }));
+  $("#btn-cancelar").addEventListener("click", () => { borrarBorradorObs(); navegar("alumno", { alumnoId: id }); });
   $("#btn-guardar-obs").addEventListener("click", () => guardar(false));
   // Guardar sin el video: queda "pendiente de video" y no cuenta hasta subirlo (se confirma antes)
   $("#btn-guardar-pend").addEventListener("click", () => {
@@ -1475,6 +1633,7 @@ async function viewNuevaObs(v) {
         ? await supa.from("video_inicial").upsert({ alumno_id: id, video_path: vids.ini.path, ...base })
         : await supa.from("verificaciones").upsert({ alumno_id: id, video1_path: vids.c1.path, video2_path: vids.c2.path, ...base }));
     }
+    borrarBorradorObs();   // la observación ya está guardada: el borrador no hace falta
     if (errVideo) toast("La observación se guardó, pero no el video: " + errVideo.message + ". Subilo desde la ficha del alumno.", "err");
     else if (sinVideo) toast(`Observación guardada (${r.pct}%) · pendiente de video: no cuenta hasta subirlo`, "ok");
     else toast(`${editId ? "Observación actualizada" : "Observación guardada"}: ${r.pct}%${reqActual.length ? " · videos enviados ✓" : ""}`, "ok");
