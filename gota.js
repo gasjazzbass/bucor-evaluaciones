@@ -172,7 +172,9 @@
     const nombreDe = {}; rows.forEach((r) => (nombreDe[r.alumno_id] = r.nombre));
 
     const cards = [];
-    const enSeguimiento = rows.filter((r) => !r.aprobado);
+    // "alcanzo" = llegó al objetivo por puntaje (aunque le falte el video); en bases viejas no existe y vale aprobado
+    const alcanzo = (r) => r.alcanzo ?? r.aprobado;
+    const enSeguimiento = rows.filter((r) => !alcanzo(r));
     const aprob = rows.filter((r) => r.aprobado).length;
 
     // 1) Mensajes del administrador sin leer
@@ -212,20 +214,25 @@
     }
 
     // 4) Videos pendientes
-    const faltanCierre = rows.filter((r) => r.aprobado && (!vMap[r.alumno_id] || vMap[r.alumno_id] === "rechazado"));
+    const faltanCierre = rows.filter((r) => alcanzo(r) && (!vMap[r.alumno_id] || vMap[r.alumno_id] === "rechazado"));
     if (faltanCierre.length) {
+      const noCuentan = faltanCierre.filter((r) => r.pendiente_video).length;
       cards.push({
         prio: 1, icono: "📹", titulo: "Videos de cierre por subir",
-        texto: `${plural(faltanCierre.length, "alumno aprobado necesita", "alumnos aprobados necesitan")} sus 2 videos para la verificación (o volver a subirlos si fueron rechazados).`,
-        corto: `hay ${plural(faltanCierre.length, "alumno aprobado", "alumnos aprobados")} esperando sus videos de cierre 📹`,
+        texto: `${plural(faltanCierre.length, "alumno alcanzó", "alumnos alcanzaron")} el objetivo y ${faltanCierre.length === 1 ? "necesita" : "necesitan"} sus 2 videos (o volver a subirlos si fueron rechazados).
+          ${noCuentan ? `<br><b>${plural(noCuentan, "no cuenta", "no cuentan")} como aprobado hasta que subas los videos.</b>` : ""}`,
+        corto: `hay ${plural(faltanCierre.length, "alumno que alcanzó", "alumnos que alcanzaron")} el objetivo esperando sus videos de cierre 📹`,
         alumnos: faltanCierre.map((r) => ({ id: r.alumno_id, nombre: r.nombre, extra: vMap[r.alumno_id] === "rechazado" ? "rechazado" : "" })),
       });
     }
     const faltanInicial = rows.filter((r) => r.n_obs > 0 && (!iMap[r.alumno_id] || iMap[r.alumno_id] === "rechazado"));
     if (faltanInicial.length) {
+      const sinBaseValida = faltanInicial.filter((r) => r.pendiente_video).length;
       cards.push({
-        prio: 2, icono: "🎬", titulo: "Video inicial por subir",
-        texto: `${plural(faltanInicial.length, "alumno no tiene", "alumnos no tienen")} el video inicial cargado (o fue rechazado).`,
+        prio: sinBaseValida ? 1 : 2, icono: "🎬", titulo: "Video inicial por subir",
+        texto: `${plural(faltanInicial.length, "alumno no tiene", "alumnos no tienen")} el video inicial cargado (o fue rechazado).
+          ${sinBaseValida ? `<br><b>Su línea de base no cuenta hasta que subas el video.</b>` : ""}`,
+        corto: sinBaseValida ? `${plural(sinBaseValida, "alumno espera", "alumnos esperan")} su video inicial 🎬` : null,
         alumnos: faltanInicial.map((r) => ({ id: r.alumno_id, nombre: r.nombre, extra: iMap[r.alumno_id] === "rechazado" ? "rechazado" : "" })),
       });
     }
@@ -337,7 +344,8 @@
     if (error) throw error;
     const rows = (rows0 || []).filter((r) => !esSedePrueba(r.sede_id));
     const nombreDe = {}; rows.forEach((r) => (nombreDe[r.alumno_id] = r.nombre));
-    const obsMap = await traerObs(rows.filter((r) => !r.aprobado).map((r) => r.alumno_id));
+    const alcanzo = (r) => r.alcanzo ?? r.aprobado;
+    const obsMap = await traerObs(rows.filter((r) => !alcanzo(r)).map((r) => r.alumno_id));
 
     const cards = [];
     const aprob = rows.filter((r) => r.aprobado).length;
@@ -378,7 +386,7 @@
     const porSede = sedesInv.map((s) => {
       const rs = rows.filter((r) => r.sede_id === s.id);
       const ap = rs.filter((r) => r.aprobado).length;
-      const sinObs = rs.filter((r) => !r.aprobado && (!r.n_obs || (r.ultima_fecha && diasDesde(r.ultima_fecha) >= DIAS_SIN_OBSERVAR))).length;
+      const sinObs = rs.filter((r) => !alcanzo(r) && (!r.n_obs || (r.ultima_fecha && diasDesde(r.ultima_fecha) >= DIAS_SIN_OBSERVAR))).length;
       const rt = ritmo(trim, ap, m.sedeAprob, rs.length);
       return { sede: s, coord: (profs || []).find((p) => p.sede_id === s.id), n: rs.length, ap, sinObs, rt };
     });
@@ -418,7 +426,7 @@
     }
 
     // 5) Ítems flojos del grupo general
-    const flojos = itemsFlojos(rows.filter((x) => !x.aprobado), obsMap);
+    const flojos = itemsFlojos(rows.filter((x) => !alcanzo(x)), obsMap);
     if (flojos.top.length) {
       cards.push({
         prio: 3, icono: "🏊", titulo: "Lo que más cuesta en todas las sedes",

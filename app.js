@@ -110,8 +110,15 @@ function estadoDeObservaciones(obs) {
 function badgeEstado(row) {
   if (!row.n_obs) return `<span class="badge sin">Sin evaluar</span>`;
   if (row.aprobado) return `<span class="badge ok">✓ Aprobado</span>`;
-  return `<span class="badge proc">En proceso</span>`;
+  // Alcanzó el objetivo pero le falta (o le rechazaron) el video de cierre: todavía no cuenta
+  if (row.alcanzo) return `<span class="badge falta-video">⏳ Objetivo logrado · falta video</span>`;
+  return `<span class="badge proc">En proceso</span>${row.pendiente_video ? ` <span class="badge falta-video">⏳ Falta video inicial</span>` : ""}`;
 }
+
+// ¿El trimestre del alumno exige video para cerrar observaciones? (desde marzo 2027)
+const exigeVideo = (trimId) => !!state.trimestres.find((t) => t.id === Number(trimId))?.exige_video;
+// Un video "cuenta" si está subido y no fue rechazado
+const videoOk = (fila) => fila?.estado === "pendiente" || fila?.estado === "verificado";
 
 /* ---------- verificación por video ---------- */
 const MAX_VIDEO = 50 * 1024 * 1024; // 50 MB
@@ -714,14 +721,23 @@ async function viewFichaAlumno(v) {
   }
   const inicialCard = obs.length >= 1 ? htmlVideoInicial({ vi, esCoord, url: urlVi }) : "";
 
+  // Regla de video (trimestres desde marzo 2027): sin su video, la observación queda pendiente y no cuenta
+  const exige = exigeVideo(alumno.trimestre_id);
+  const faltaInicial = exige && obs.length > 0 && !videoOk(vi);
+  const faltaCierre = exige && est.aprobado && !videoOk(verif);
+  const aprobadoReal = est.aprobado && !faltaInicial && !faltaCierre;
+  const iCierre = est.objetivo == null ? -1 : obs.findIndex((o, i) => i > 0 && Number(o.porcentaje) >= est.objetivo);
+  const marcaPend = `<span class="badge falta-video">⏳ falta video</span>`;
+
   const filasObs = obs.map((o, i) => {
     const r = resumenMarcas(o.items);
     const objOk = est.objetivo != null && i > 0 && Number(o.porcentaje) >= est.objetivo;
+    const pend = (i === 0 && faltaInicial) || (i === iCierre && faltaCierre);
     return `<tr>
       <td>${i === 0 ? "<b>1ª (base)</b>" : (i + 1) + "ª"}</td>
       <td>${fmtFecha(o.fecha)}</td>
       <td>${r.nl}/${r.pl}/${r.l}</td>
-      <td><b>${o.porcentaje}%</b> ${objOk ? "✓" : ""}</td>
+      <td><b>${o.porcentaje}%</b> ${objOk ? "✓" : ""} ${pend ? marcaPend : ""}</td>
       <td class="no-print" style="white-space:nowrap">
         <button class="btn ghost sm" data-ver="${o.id}">Ver</button>
         ${gestor ? `<button class="btn ghost sm" data-edit-obs="${o.id}" title="Editar observación">Editar</button>` : ""}
@@ -732,11 +748,17 @@ async function viewFichaAlumno(v) {
 
   v.innerHTML = `
     <button class="btn ghost sm no-print" id="btn-volver" style="margin-bottom:12px">← Volver</button>
-    ${est.aprobado ? `<div class="banner-aprobado">
+    ${aprobadoReal ? `<div class="banner-aprobado">
       <span class="big">🎉 ¡OBJETIVO LOGRADO!</span>
       <span class="sub">Superó el objetivo de <b>${est.objetivo}%</b> (línea de base ${est.pctBase}% + ${METAS.saltoObjetivo} pts)</span>
     </div>` : ""}
-    <div class="card ${est.aprobado ? "ficha-aprobado" : ""}" id="ficha">
+    ${faltaInicial || faltaCierre ? `<div class="aviso-video no-print">
+      <b>⏳ ${faltaCierre ? "Alcanzó el objetivo, pero falta el video de cierre" : "Falta el video inicial"}</b>
+      <span>${faltaCierre ? "Todavía no cuenta como aprobado." : "La línea de base no cuenta hasta subirlo."}
+        ${esCoord ? "Subilo desde la tarjeta de más abajo." : "Lo tiene que subir el coordinador."}
+        ${(faltaCierre ? verif : vi)?.estado === "rechazado" ? "El video anterior fue rechazado: mirá el motivo en Mensajes." : ""}</span>
+    </div>` : ""}
+    <div class="card ${aprobadoReal ? "ficha-aprobado" : ""}" id="ficha">
       <div style="display:flex;gap:14px;align-items:center;margin-bottom:8px">
         <div class="ava" style="width:54px;height:54px;font-size:1.1rem">${esc(iniciales(alumno.nombre))}</div>
         <div style="flex:1">
@@ -747,12 +769,12 @@ async function viewFichaAlumno(v) {
             alumno.asistencia_semanal ? labelAsistencia(alumno.asistencia_semanal) + " por semana" : null,
           ].filter(Boolean).map(esc).join(" · ")}</div>
         </div>
-        <div>${badgeEstado({ n_obs: obs.length, aprobado: est.aprobado })}</div>
+        <div>${badgeEstado({ n_obs: obs.length, aprobado: aprobadoReal, alcanzo: est.aprobado, pendiente_video: faltaInicial || faltaCierre })}</div>
       </div>
       <div class="row" style="text-align:center;margin-top:6px">
         <div class="kpi"><div class="n">${est.pctBase ?? "—"}${est.pctBase != null ? "%" : ""}</div><div class="l">1ª observación</div></div>
         <div class="kpi"><div class="n">${est.objetivo ?? "—"}${est.objetivo != null ? "%" : ""}</div><div class="l">Objetivo (+${METAS.saltoObjetivo})</div></div>
-        <div class="kpi ${est.aprobado ? "good" : ""}"><div class="n">${est.mejorPost ?? "—"}${est.mejorPost != null ? "%" : ""}</div><div class="l">Mejor posterior</div></div>
+        <div class="kpi ${aprobadoReal ? "good" : est.aprobado ? "warn" : ""}"><div class="n">${est.mejorPost ?? "—"}${est.mejorPost != null ? "%" : ""}</div><div class="l">Mejor posterior</div></div>
       </div>
     </div>
 
@@ -1170,15 +1192,58 @@ function modalVerObs(o) {
 /* ============================================================
    VISTA: NUEVA OBSERVACIÓN (carga con cálculo en vivo)
    ============================================================ */
+// Sube un video al almacenamiento mostrando el avance (0 a 1). Devuelve la ruta guardada.
+async function subirVideoConProgreso(path, file, onProgreso) {
+  const { data: { session } } = await supa.auth.getSession();
+  return new Promise((ok, ko) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${CFG.SUPABASE_URL}/storage/v1/object/verificaciones/${path}`);
+    xhr.setRequestHeader("Authorization", "Bearer " + (session?.access_token || CFG.SUPABASE_ANON_KEY));
+    xhr.setRequestHeader("apikey", CFG.SUPABASE_ANON_KEY);
+    xhr.setRequestHeader("x-upsert", "true");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgreso(e.loaded / e.total); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? ok(path)
+      : ko(new Error(`El servidor rechazó el video (${xhr.status})`));
+    xhr.onerror = () => ko(new Error("Sin conexión"));
+    const fd = new FormData();
+    fd.append("cacheControl", "3600");
+    fd.append("", file);
+    xhr.send(fd);
+  });
+}
+
 async function viewNuevaObs(v) {
   const id = state.alumnoId;
   const editId = state.obsEditId || null;
-  const [{ data: alumno, error }, { data: prev }] = await Promise.all([
+  const [{ data: alumno, error }, { data: prev }, { data: todas }, { data: vi }, { data: verif }] = await Promise.all([
     supa.from("alumnos").select("*").eq("id", id).single(),
     supa.from("observaciones").select("items,fecha,instructor,dia,horario").eq("alumno_id", id)
       .order("fecha", { ascending: false }).order("creado", { ascending: false }).limit(1).maybeSingle(),
+    supa.from("observaciones").select("id,porcentaje").eq("alumno_id", id).order("fecha").order("creado"),
+    supa.from("video_inicial").select("estado").eq("alumno_id", id).maybeSingle(),
+    supa.from("verificaciones").select("estado").eq("alumno_id", id).maybeSingle(),
   ]);
   if (error) throw error;
+
+  // ¿Esta observación necesita video? (solo en trimestres que lo exigen, desde marzo 2027)
+  // - Si es la 1ª (línea de base): el video inicial.
+  // - Si con este puntaje alcanza el objetivo: los 2 videos de cierre.
+  const exige = exigeVideo(alumno.trimestre_id);
+  const lista = todas || [];
+  const esPrimera = editId ? lista[0]?.id === editId : lista.length === 0;
+  const objetivo = esPrimera || !lista.length ? null : Math.min(100, Number(lista[0].porcentaje) + METAS.saltoObjetivo);
+  const SLOTS = {
+    ini: { titulo: "🎬 Video inicial", ayuda: "1 video corto donde se vea el nivel de partida del alumno.", archivo: "inicial" },
+    c1:  { titulo: "📹 Video de cierre 1", ayuda: "Se tiene que ver al alumno nadando.", archivo: "video1" },
+    c2:  { titulo: "📹 Video de cierre 2", ayuda: "Un segundo video, desde otro ángulo o momento.", archivo: "video2" },
+  };
+  const vids = {};
+  Object.keys(SLOTS).forEach((k) => (vids[k] = { estado: "vacio", pct: 0, path: null, nombre: "", msg: "", file: null }));
+  const requeridos = (pct) => {
+    if (!exige) return [];
+    if (esPrimera) return videoOk(vi) ? [] : ["ini"];
+    return objetivo != null && pct >= objetivo && !videoOk(verif) ? ["c1", "c2"] : [];
+  };
 
   // Modo edición: traemos la observación a editar
   let editObs = null;
@@ -1215,12 +1280,17 @@ async function viewNuevaObs(v) {
       <label class="field" style="margin-top:14px"><span>Notas (opcional)</span>
         <textarea id="obs-notas" placeholder="Comentarios o aclaraciones sobre esta observación…">${esc(editObs?.notas || "")}</textarea></label>
     </div>
+    <div id="obs-videos"></div>
     <div class="eval-bar">
       <div class="res">
         <div class="small muted"><span id="res-cargados">0</span>/${TOTAL_ITEMS} ítems · NL <b id="r-nl">0</b> · PL <b id="r-pl">0</b> · L <b id="r-l">0</b></div>
         <div class="n"><span id="res-pct">0</span>% <span class="small muted">(total <span id="res-suma">0</span>)</span></div>
+        <div class="obs-check" id="obs-check"></div>
       </div>
-      <button class="btn primary" id="btn-guardar-obs" disabled>${editId ? "Guardar cambios" : "Guardar"}</button>
+      <div class="eval-botones">
+        <button class="btn ghost sm" id="btn-guardar-pend" hidden>Guardar sin video</button>
+        <button class="btn primary" id="btn-guardar-obs" disabled>${editId ? "Guardar cambios" : "Guardar"}</button>
+      </div>
     </div>`;
 
   const cont = $("#rubrica");
@@ -1235,12 +1305,108 @@ async function viewNuevaObs(v) {
         </div>`).join("")}
     </div>`).join("");
 
+  // ---------- Videos dentro de la observación ----------
+  let reqActual = [], reqClave = "";
+  const mb = (bytes) => (bytes / 1048576).toFixed(0);
+  function htmlSlot(k) {
+    const s = vids[k], d = SLOTS[k];
+    const elegir = `<div class="vslot-botones">
+        <button type="button" class="btn primary sm" data-vgrabar="${k}">🎥 Grabar ahora</button>
+        <button type="button" class="btn ghost sm" data-vgaleria="${k}">🖼 Elegir de la galería</button>
+      </div>`;
+    let cuerpo;
+    if (s.estado === "subiendo") {
+      cuerpo = `<div class="vbar"><i id="vbar-${k}" style="width:${Math.round(s.pct * 100)}%"></i></div>
+        <div class="small muted" id="vtxt-${k}">Subiendo ${esc(s.nombre)}… ${Math.round(s.pct * 100)}%</div>`;
+    } else if (s.estado === "listo") {
+      cuerpo = `<div class="small vslot-ok">✓ ${esc(s.nombre)} subido</div>
+        <button type="button" class="btn ghost sm" data-vcambiar="${k}">Cambiar video</button>`;
+    } else if (s.estado === "error") {
+      cuerpo = `<div class="small vslot-err">${esc(s.msg)}</div>
+        ${s.file ? `<button type="button" class="btn ghost sm" data-vreintentar="${k}">↻ Reintentar</button>` : ""}${elegir}`;
+    } else cuerpo = `<div class="small muted">${d.ayuda}</div>${elegir}`;
+    return `<div class="vslot ${s.estado}">
+      <div class="vslot-tit">${d.titulo}</div>${cuerpo}
+      <input type="file" accept="video/*" capture="environment" hidden data-vinput-cam="${k}">
+      <input type="file" accept="video/*" hidden data-vinput-gal="${k}">
+    </div>`;
+  }
+  function pintarVideos() {
+    const box = $("#obs-videos");
+    if (!reqActual.length) { box.innerHTML = ""; return; }
+    const cierre = reqActual.includes("c1");
+    box.innerHTML = `<div class="card card-videos">
+      <h3 style="margin:0 0 4px">${cierre ? "🎯 ¡Alcanza el objetivo! Faltan los videos de cierre" : "🎬 Video inicial de la línea de base"}</h3>
+      <p class="small muted" style="margin:0 0 10px">${cierre
+        ? "Con este puntaje el alumno llega a su objetivo. Para que cuente como aprobado, subí 2 videos cortos (10 a 20 segundos, máximo 50 MB cada uno)."
+        : "Es la primera observación: para que cuente como línea de base, subí 1 video corto (10 a 20 segundos, máximo 50 MB)."}
+        Podés seguir calificando mientras se sube.</p>
+      <div class="vslots">${reqActual.map(htmlSlot).join("")}</div>
+    </div>`;
+    box.querySelectorAll("[data-vgrabar]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-cam="${b.dataset.vgrabar}"]`).click()));
+    box.querySelectorAll("[data-vgaleria]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-gal="${b.dataset.vgaleria}"]`).click()));
+    box.querySelectorAll("[data-vcambiar]").forEach((b) => b.addEventListener("click", () => box.querySelector(`[data-vinput-gal="${b.dataset.vcambiar}"]`).click()));
+    box.querySelectorAll("[data-vreintentar]").forEach((b) => b.addEventListener("click", () => subirSlot(b.dataset.vreintentar, vids[b.dataset.vreintentar].file)));
+    box.querySelectorAll("input[type=file]").forEach((inp) => inp.addEventListener("change", () => {
+      const f = inp.files[0], k = inp.dataset.vinputCam || inp.dataset.vinputGal;
+      if (f) subirSlot(k, f);
+    }));
+  }
+  async function subirSlot(k, file) {
+    const s = vids[k];
+    if (file.size > MAX_VIDEO) {
+      Object.assign(s, { estado: "error", file: null, msg: `El video pesa ${mb(file.size)} MB y el máximo es 50 MB. Grabá uno más corto (10 a 20 segundos alcanzan).` });
+      pintarVideos(); refrescar(); return;
+    }
+    Object.assign(s, { estado: "subiendo", pct: 0, nombre: file.name || "video", file, msg: "" });
+    pintarVideos(); refrescar();
+    const ext = ((file.name || "").split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
+    const path = `alumno_${id}/${SLOTS[k].archivo}_${Date.now()}.${ext}`;
+    try {
+      await subirVideoConProgreso(path, file, (p) => {
+        s.pct = p;
+        const bar = document.getElementById("vbar-" + k), txt = document.getElementById("vtxt-" + k);
+        if (bar) bar.style.width = Math.round(p * 100) + "%";
+        if (txt) txt.textContent = `Subiendo ${s.nombre}… ${Math.round(p * 100)}%`;
+        refrescarCheck();
+      });
+      Object.assign(s, { estado: "listo", path, pct: 1 });
+    } catch (e) {
+      Object.assign(s, { estado: "error", msg: `No se pudo subir (${e.message}). Revisá la conexión y reintentá, o guardá sin video y subilo después desde la ficha.` });
+    }
+    if (document.getElementById("obs-videos")) { pintarVideos(); refrescar(); }
+  }
+  const videosListos = () => reqActual.every((k) => vids[k].estado === "listo");
+  const algunoSubiendo = () => reqActual.some((k) => vids[k].estado === "subiendo");
+  function refrescarCheck() {
+    const r = resumenMarcas(marks);
+    const items = `<span class="${r.completo ? "ok" : ""}">${r.completo ? "✓" : "○"} ${r.cargados}/${TOTAL_ITEMS} ítems</span>`;
+    const etiqueta = { ini: "Video inicial", c1: "Video 1", c2: "Video 2" };
+    const vs = reqActual.map((k) => {
+      const s = vids[k];
+      if (s.estado === "listo") return `<span class="ok">✓ ${etiqueta[k]}</span>`;
+      if (s.estado === "subiendo") return `<span>⏳ ${etiqueta[k]} ${Math.round(s.pct * 100)}%</span>`;
+      return `<span class="falta">✗ Falta ${etiqueta[k].toLowerCase()}</span>`;
+    });
+    $("#obs-check").innerHTML = reqActual.length ? [items, ...vs].join(" · ") : "";
+    const listo = r.completo && videosListos() && !algunoSubiendo();
+    $("#btn-guardar-obs").disabled = !listo;
+    $("#btn-guardar-pend").hidden = !(r.completo && reqActual.length && !videosListos() && !algunoSubiendo());
+  }
+
   function refrescar() {
     const r = resumenMarcas(marks);
     $("#res-cargados").textContent = r.cargados;
     $("#r-nl").textContent = r.nl; $("#r-pl").textContent = r.pl; $("#r-l").textContent = r.l;
     $("#res-suma").textContent = r.suma; $("#res-pct").textContent = r.pct;
-    $("#btn-guardar-obs").disabled = !r.completo;
+    // ¿Cambió lo que se exige? (ej: el puntaje cruzó el objetivo) → aparece o se va el paso de video
+    reqActual = requeridos(r.pct);
+    if (reqActual.join() !== reqClave) {
+      reqClave = reqActual.join();
+      pintarVideos();
+      if (reqActual.includes("c1")) toast("🎯 Con este puntaje alcanza el objetivo: sumá los 2 videos de cierre", "ok");
+    }
+    refrescarCheck();
   }
   cont.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.key, val = Number(b.dataset.v);
@@ -1258,10 +1424,28 @@ async function viewNuevaObs(v) {
   refrescar();
 
   $("#btn-cancelar").addEventListener("click", () => navegar("alumno", { alumnoId: id }));
-  $("#btn-guardar-obs").addEventListener("click", async () => {
+  $("#btn-guardar-obs").addEventListener("click", () => guardar(false));
+  // Guardar sin el video: queda "pendiente de video" y no cuenta hasta subirlo (se confirma antes)
+  $("#btn-guardar-pend").addEventListener("click", () => {
+    const cierre = reqActual.includes("c1");
+    abrirModal(`<h3>¿Guardar sin el video?</h3>
+      <p class="muted">La observación queda <b>pendiente de video</b>: se guarda, pero
+        ${cierre ? "el alumno <b>no cuenta como aprobado</b>" : "la línea de base <b>no cuenta</b>"}
+        hasta que subas ${cierre ? "los 2 videos de cierre" : "el video inicial"} desde la ficha del alumno.</p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="pend-volver">Volver y subirlo</button>
+        <button class="btn primary" id="pend-si">Guardar pendiente</button>
+      </div>`);
+    $("#pend-volver").addEventListener("click", cerrarModal);
+    $("#pend-si").addEventListener("click", () => { cerrarModal(); guardar(true); });
+  });
+
+  async function guardar(sinVideo) {
     const r = resumenMarcas(marks);
     if (!r.completo) { toast("Faltan ítems por calificar", "err"); return; }
-    const btn = $("#btn-guardar-obs"); btn.disabled = true; btn.textContent = "Guardando…";
+    if (!sinVideo && reqActual.length && !videosListos()) { toast("Faltan los videos de esta observación", "err"); return; }
+    const btn = $("#btn-guardar-obs"), etiqueta = editId ? "Guardar cambios" : "Guardar";
+    btn.disabled = true; btn.textContent = "Guardando…"; $("#btn-guardar-pend").hidden = true;
     const datos = {
       fecha: $("#obs-fecha").value || hoyISO(),
       items: marks,
@@ -1280,10 +1464,22 @@ async function viewNuevaObs(v) {
       datos.creado_por = state.profile.id;
       ({ error } = await supa.from("observaciones").insert(datos));
     }
-    if (error) { toast(error.message, "err"); btn.disabled = false; btn.textContent = editId ? "Guardar cambios" : "Guardar"; return; }
-    toast(editId ? `Observación actualizada: ${r.pct}%` : `Observación guardada: ${r.pct}%`, "ok");
+    if (error) { toast(error.message, "err"); btn.disabled = false; btn.textContent = etiqueta; refrescarCheck(); return; }
+
+    // Videos subidos dentro del formulario → quedan para que el administrador los verifique
+    let errVideo = null;
+    if (!sinVideo && reqActual.length) {
+      const base = { estado: "pendiente", subido_por: state.profile.id, subido_en: new Date().toISOString(),
+        comentario: null, revisado_por: null, revisado_en: null };
+      ({ error: errVideo } = reqActual.includes("ini")
+        ? await supa.from("video_inicial").upsert({ alumno_id: id, video_path: vids.ini.path, ...base })
+        : await supa.from("verificaciones").upsert({ alumno_id: id, video1_path: vids.c1.path, video2_path: vids.c2.path, ...base }));
+    }
+    if (errVideo) toast("La observación se guardó, pero no el video: " + errVideo.message + ". Subilo desde la ficha del alumno.", "err");
+    else if (sinVideo) toast(`Observación guardada (${r.pct}%) · pendiente de video: no cuenta hasta subirlo`, "ok");
+    else toast(`${editId ? "Observación actualizada" : "Observación guardada"}: ${r.pct}%${reqActual.length ? " · videos enviados ✓" : ""}`, "ok");
     navegar("alumno", { alumnoId: id });
-  });
+  }
 }
 
 /* ============================================================
@@ -1598,6 +1794,10 @@ function modalTrimestre(trim = null) {
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600">
       <input type="checkbox" id="t-activo" ${(trim?.activo || !editar) ? "checked" : ""} style="width:auto"> Marcar como trimestre activo</label>
+    <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-weight:600">
+      <input type="checkbox" id="t-video" ${(editar ? trim?.exige_video : true) ? "checked" : ""} style="width:auto;margin-top:3px">
+      <span>Exigir video para cerrar observaciones
+        <span class="small muted" style="display:block;font-weight:400">La 1ª observación necesita el video inicial y la que alcanza el objetivo, los 2 de cierre. Sin video, no cuentan.</span></span></label>
     <div class="modal-actions">
       <button class="btn ghost" id="t-cancel">Cancelar</button>
       <button class="btn primary" id="t-guardar">${editar ? "Guardar" : "Crear trimestre"}</button>
@@ -1616,6 +1816,7 @@ function modalTrimestre(trim = null) {
       meta_alumnos: Number($("#t-malum").value || 0),
       meta_aprobados: Number($("#t-maprob").value || 0),
       activo,
+      exige_video: $("#t-video").checked,
     };
     const sedesSel = [...document.querySelectorAll(".t-sede:checked")].map((x) => Number(x.value));
 

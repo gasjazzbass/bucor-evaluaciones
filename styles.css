@@ -288,10 +288,33 @@ input:focus,select:focus,textarea:focus{outline:none; background:#fff; border-co
 .opt.v-l.sel{background:var(--verde); border-color:var(--verde); color:#fff}
 
 /* ---------- Resumen flotante de carga ---------- */
+[hidden]{display:none !important}   /* que el atributo hidden le gane a .btn y compañía */
 .eval-bar{position:sticky; bottom:0; background:#fff; border-top:1px solid var(--borde);
-  padding:12px 16px; display:flex; align-items:center; gap:12px; box-shadow:0 -2px 10px rgba(0,0,0,.06)}
-.eval-bar .res{flex:1}
+  padding:12px 16px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px; box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+.eval-bar .res{flex:1 1 240px; min-width:0}
 .eval-bar .res .n{font-size:1.3rem; font-weight:800}
+.eval-botones{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-left:auto}
+.obs-check{font-size:.76rem; color:var(--gris); margin-top:2px; line-height:1.4}
+.obs-check .ok{color:var(--verde); font-weight:600}
+.obs-check .falta{color:var(--rojo); font-weight:600}
+
+/* ---------- Videos dentro de la observación (regla desde marzo 2027) ---------- */
+.card.card-videos{border:2px solid var(--bucor); background:linear-gradient(160deg,#f4fbff,#fff)}
+.vslots{display:grid; gap:10px}
+.vslot{border:1px dashed var(--borde); border-radius:14px; padding:12px; background:#fff; display:grid; gap:8px}
+.vslot.listo{border-style:solid; border-color:var(--verde); background:var(--verde-bg)}
+.vslot.error{border-style:solid; border-color:var(--rojo); background:#fff7f7}
+.vslot.subiendo{border-style:solid; border-color:var(--bucor)}
+.vslot-tit{font-weight:700}
+.vslot > .btn{justify-self:start}
+.vslot-botones{display:flex; flex-wrap:wrap; gap:8px}
+.vslot-ok{color:var(--verde); font-weight:600; word-break:break-word}
+.vslot-err{color:var(--rojo)}
+.vbar{height:8px; border-radius:999px; background:var(--gris-cl); overflow:hidden}
+.vbar i{display:block; height:100%; background:var(--bucor); transition:width .25s ease}
+.badge.falta-video{background:var(--amarillo-bg); color:#8a5a00; border:1px dashed var(--amarillo)}
+.aviso-video{display:grid; gap:2px; background:var(--amarillo-bg); color:#7a5000; border:1px solid var(--amarillo);
+  border-radius:14px; padding:12px 14px; margin-bottom:14px; font-size:.9rem}
 
 /* ---------- Tabla simple ---------- */
 table.tbl{width:100%; border-collapse:collapse; font-size:.9rem}

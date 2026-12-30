@@ -100,14 +100,26 @@ window.GOTA_FAQ = [
     pregunta: "¿Cuándo y cómo subo el video inicial?",
     claves: ["video inicial", "primer video", "subir video inicial", "video de inicio", "punto de partida",
              "nivel inicial", "filmacion inicial"],
-    respuesta: "Después de la <b>1ª observación</b>, en la ficha del alumno aparece la tarjeta <b>🎬 Video inicial</b>. Subí <b>1 video corto</b> (máximo 50 MB) donde se vea su nivel de partida. Lo verifica el administrador. Si pasan 24 horas sin subirlo, te llega un recordatorio.",
+    respuesta: "Se sube <b>en la misma 1ª observación</b>: al final del formulario aparece <b>🎬 Video inicial</b>, con <b>Grabar ahora</b> (abre la cámara) o <b>Elegir de la galería</b>. Un video corto (10 a 20 segundos, máximo 50 MB) donde se vea su nivel de partida. Desde marzo 2027, <b>sin ese video la línea de base no cuenta</b>. Si no pudiste subirlo en el momento, lo subís después desde la tarjeta del video inicial en la ficha del alumno.",
     frecuente: true,
   },
   {
     pregunta: "¿Cuándo tengo que subir los videos de cierre?",
     claves: ["videos de cierre", "video de cierre", "dos videos", "2 videos", "verificacion", "subir videos",
              "video final", "cuando subo", "filmar", "filmacion"],
-    respuesta: "Cuando el alumno <b>alcanza su objetivo</b>, en su ficha aparece <b>📹 Verificación de cierre</b>. Subí <b>2 videos cortos</b> (máximo 50 MB cada uno) donde se lo vea nadando. Los verifica el administrador. Si pasan 24 horas sin subirlos, te llega un recordatorio.",
+    respuesta: "En la <b>observación en la que el alumno alcanza su objetivo</b>: apenas el puntaje cruza el objetivo, el formulario te pide <b>2 videos cortos</b> (máximo 50 MB cada uno) donde se lo vea nadando. Se suben mientras terminás de calificar. Desde marzo 2027, <b>sin esos videos el alumno no cuenta como aprobado</b>. Los verifica el administrador.",
+  },
+  {
+    pregunta: "¿Qué significa \"pendiente de video\"?",
+    claves: ["pendiente de video", "falta video", "falta el video", "no cuenta", "no figura aprobado", "sin video",
+             "guardar sin video", "objetivo logrado falta video", "amarillo"],
+    respuesta: "Es una observación que necesitaba video y se guardó sin él (por ejemplo, por mala señal en la pileta). Queda registrada, pero <b>no cuenta</b>: si era la 1ª, la línea de base no vale; si alcanzaba el objetivo, el alumno no figura como aprobado. Para completarla, entrá a la ficha del alumno y subí el video desde su tarjeta. Si el administrador <b>rechaza</b> un video, la observación vuelve a quedar pendiente hasta que subas uno nuevo.",
+  },
+  {
+    pregunta: "¿Por qué no me deja guardar la observación?",
+    claves: ["no me deja guardar", "no puedo guardar", "boton guardar", "guardar gris", "guardar deshabilitado",
+             "no se habilita", "no guarda"],
+    respuesta: "El botón <b>Guardar</b> se habilita cuando están calificados los <b>19 ítems</b> y, si la observación lo requiere, cuando terminaron de subirse los <b>videos</b>. Abajo, al lado del porcentaje, ves qué falta (✓ listo, ⏳ subiendo, ✗ falta). Si no podés subir el video en ese momento, usá <b>Guardar sin video</b>: queda pendiente y lo completás después.",
   },
   {
     pregunta: "¿Qué hago si me rechazaron un video?",
